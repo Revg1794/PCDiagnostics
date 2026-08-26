@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fleet Dashboard</string>
+
+    <!-- Set this to your PCDiagnostics.Server's Tailscale address before building.
+         The phone must also be joined to the same tailnet for this to resolve. -->
+    <string name="dashboard_url" translatable="false">http://fullstack-server.YOUR-TAILNET.ts.net/</string>
+</resources>

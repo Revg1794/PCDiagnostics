@@ -1,0 +1,155 @@
+@page "/"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject IConfiguration Config
+
+<PageTitle>Fleet Dashboard</PageTitle>
+
+<div class="page">
+    @if (attentionCount > 0)
+    {
+        <div class="key-callout">
+            <strong>@attentionCount machine(s) need attention</strong> &mdash; offline for over @staleAfterHours hours or reporting critical findings.
+        </div>
+    }
+
+    <div class="card-header">
+        <h2>Clients</h2>
+        <a class="btn" href="/clients/add">+ Add Client</a>
+    </div>
+
+    @if (clients is null)
+    {
+        <p>Loading&hellip;</p>
+    }
+    else if (clients.Count == 0)
+    {
+        <p class="empty-state">No clients yet. Add one to start enrolling machines.</p>
+    }
+    else
+    {
+        @foreach (var client in clients)
+        {
+            <div class="card">
+                <div class="card-header">
+                    <h2>@client.Name</h2>
+                    <div class="topbar-actions">
+                        <a class="btn btn-secondary" href="@($"/clients/{client.Id}/machines/add")">+ Add Machine</a>
+                        <a class="btn btn-secondary" href="@($"/clients/{client.Id}/edit")">Edit</a>
+                        <a class="btn btn-secondary" href="@($"/clients/{client.Id}/delete")">Delete client</a>
+                    </div>
+                </div>
+
+                @if (client.ContactName is not null || client.ContactPhone is not null || client.ContactEmail is not null || client.Address is not null)
+                {
+                    <p class="pill-counts" style="margin-top: -0.5rem; margin-bottom: 0.75rem;">
+                        @if (client.ContactName is not null) { <span>👤 @client.ContactName</span> }
+                        @if (client.ContactPhone is not null) { <span>📞 @client.ContactPhone</span> }
+                        @if (client.ContactEmail is not null) { <span>✉️ @client.ContactEmail</span> }
+                        @if (client.Address is not null) { <span>📍 @client.Address</span> }
+                    </p>
+                }
+
+                @{
+                    var machines = client.Machines.OrderBy(m => m.Label).ToList();
+                }
+
+                @if (machines.Count == 0)
+                {
+                    <p class="empty-state">No machines enrolled for this client yet.</p>
+                }
+                else
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Machine</th>
+                                <th>Health</th>
+                                <th>Findings</th>
+                                <th>Last seen</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var machine in machines)
+                            {
+                                var latest = latestScanByMachine.GetValueOrDefault(machine.Id);
+                                <tr>
+                                    <td>
+                                        <a class="row-link" href="@($"/machines/{machine.Id}")">@machine.Label</a>
+                                    </td>
+                                    <td>
+                                        @if (latest is null)
+                                        {
+                                            <span class="badge badge-muted">&mdash;</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge @HealthBadgeClass(latest.HealthScore)">@latest.HealthScore</span>
+                                        }
+                                    </td>
+                                    <td class="pill-counts">
+                                        @if (latest is not null)
+                                        {
+                                            <span>@latest.CriticalCount critical</span>
+                                            <span>@latest.WarningCount warning</span>
+                                            <span>@latest.OkCount ok</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @{
+                                            var lastActivity = machine.LastSeenAt ?? machine.CreatedAt;
+                                            var isStale = lastActivity < DateTimeOffset.UtcNow.AddHours(-staleAfterHours);
+                                        }
+                                        @if (isStale)
+                                        {
+                                            <span class="badge badge-warning">Offline</span>
+                                        }
+                                        @(machine.LastSeenAt is { } seen ? seen.ToLocalTime().ToString("g") : "Never")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<Client>? clients;
+    private Dictionary<int, ScanRecord> latestScanByMachine = new();
+    private int staleAfterHours;
+    private int attentionCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        staleAfterHours = Config.GetValue("Alerts:StaleAfterHours", 48);
+
+        clients = await Db.Clients
+            .Include(c => c.Machines)
+            .OrderBy(c => c.Name)
+            .AsNoTracking()
+            .ToListAsync();
+
+        // SQLite can't translate ORDER BY on DateTimeOffset server-side, so order in memory.
+        var allScans = await Db.ScanRecords.AsNoTracking().ToListAsync();
+
+        latestScanByMachine = allScans
+            .GroupBy(s => s.MachineId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.CompletedAt).First());
+
+        var cutoff = DateTimeOffset.UtcNow.AddHours(-staleAfterHours);
+        var allMachines = clients.SelectMany(c => c.Machines).ToList();
+        attentionCount = allMachines.Count(m =>
+            (m.LastSeenAt ?? m.CreatedAt) < cutoff ||
+            latestScanByMachine.GetValueOrDefault(m.Id)?.CriticalCount > 0);
+    }
+
+    private static string HealthBadgeClass(int score) => score switch
+    {
+        >= 80 => "badge-ok",
+        >= 50 => "badge-warning",
+        _ => "badge-critical"
+    };
+}

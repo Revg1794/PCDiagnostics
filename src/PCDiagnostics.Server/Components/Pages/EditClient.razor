@@ -1,0 +1,112 @@
+@page "/clients/{Id:int}/edit"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Edit Client</PageTitle>
+
+<div class="page">
+    @if (client is null)
+    {
+        <p class="empty-state">Client not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>Edit "@client.Name"</h2></div>
+
+            <EditForm Model="Input" OnValidSubmit="Save" FormName="edit-client">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <label for="name">Client name</label>
+                <InputText id="name" @bind-Value="Input.Name" />
+
+                <label for="contactName">Contact name <span class="empty-state">(optional)</span></label>
+                <InputText id="contactName" @bind-Value="Input.ContactName" />
+
+                <label for="contactPhone">Contact phone <span class="empty-state">(optional)</span></label>
+                <InputText id="contactPhone" @bind-Value="Input.ContactPhone" />
+
+                <label for="contactEmail">Contact email <span class="empty-state">(optional)</span></label>
+                <InputText id="contactEmail" @bind-Value="Input.ContactEmail" />
+
+                <label for="address">Address <span class="empty-state">(optional)</span></label>
+                <InputText id="address" @bind-Value="Input.Address" />
+
+                <button type="submit">Save</button>
+                <a class="btn btn-secondary" href="/">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private Client? client;
+
+    protected override async Task OnInitializedAsync()
+    {
+        client = await Db.Clients.FindAsync(Id);
+        if (client is null) return;
+
+        // Only pre-fill from the DB on the initial GET — on a form POST, Input already holds the
+        // submitted values and overwriting them here would discard whatever was just typed in.
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            Input.Name = client.Name;
+            Input.ContactName = client.ContactName;
+            Input.ContactPhone = client.ContactPhone;
+            Input.ContactEmail = client.ContactEmail;
+            Input.Address = client.Address;
+        }
+    }
+
+    private async Task Save()
+    {
+        var toUpdate = await Db.Clients.FindAsync(Id);
+        if (toUpdate is null) return;
+
+        toUpdate.Name = Input.Name.Trim();
+        toUpdate.ContactName = NullIfBlank(Input.ContactName);
+        toUpdate.ContactPhone = NullIfBlank(Input.ContactPhone);
+        toUpdate.ContactEmail = NullIfBlank(Input.ContactEmail);
+        toUpdate.Address = NullIfBlank(Input.Address);
+
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("/");
+    }
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(200)]
+        public string Name { get; set; } = "";
+
+        [StringLength(200)]
+        public string? ContactName { get; set; }
+
+        [StringLength(50)]
+        public string? ContactPhone { get; set; }
+
+        [StringLength(200)]
+        [EmailAddress]
+        public string? ContactEmail { get; set; }
+
+        [StringLength(300)]
+        public string? Address { get; set; }
+    }
+}

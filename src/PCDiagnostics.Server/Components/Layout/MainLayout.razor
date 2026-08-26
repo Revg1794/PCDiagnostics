@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<AuthorizeView>
+    <Authorized>
+        <div class="topbar">
+            <a href="/">Fullstack IT Solutions &mdash; Fleet Dashboard</a>
+            <div class="topbar-actions">
+                <a class="btn btn-secondary" href="/downloads">Downloads</a>
+                <a class="btn btn-secondary" href="Account/Manage/ChangePassword">Change password</a>
+                <form action="Account/Logout" method="post">
+                    <AntiforgeryToken />
+                    @* The Logout handler builds its redirect as "~/{returnUrl}" — a leading slash here
+                       would produce "~//", which .NET's local-URL check rejects as scheme-relative. *@
+                    <input type="hidden" name="returnUrl" value="" />
+                    <button type="submit" class="btn btn-secondary">Log out (@context.User.Identity?.Name)</button>
+                </form>
+            </div>
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+@Body
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">🗙</a>
+</div>

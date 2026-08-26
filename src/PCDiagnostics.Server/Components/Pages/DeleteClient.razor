@@ -1,0 +1,67 @@
+@page "/clients/{Id:int}/delete"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+
+<PageTitle>Delete Client</PageTitle>
+
+<div class="page">
+    @if (client is null)
+    {
+        <p class="empty-state">Client not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>Delete "@client.Name"?</h2></div>
+
+            <p>
+                This permanently deletes <strong>@client.Name</strong> along with @machineCount machine(s) and all
+                of their scan history and alerts (@scanCount scan(s), @alertCount alert(s)). Every deleted machine's
+                API key stops working immediately. This cannot be undone.
+            </p>
+
+            <EditForm Model="Input" OnValidSubmit="Delete" FormName="delete-client">
+                <button type="submit" class="btn" style="background: var(--critical)">Delete permanently</button>
+                <a class="btn btn-secondary" href="/">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private readonly EmptyModel Input = new();
+
+    private Client? client;
+    private int machineCount;
+    private int scanCount;
+    private int alertCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        client = await Db.Clients.AsNoTracking().FirstOrDefaultAsync(c => c.Id == Id);
+        if (client is null) return;
+
+        var machineIds = await Db.Machines.Where(m => m.ClientId == Id).Select(m => m.Id).ToListAsync();
+        machineCount = machineIds.Count;
+        scanCount = await Db.ScanRecords.CountAsync(s => machineIds.Contains(s.MachineId));
+        alertCount = await Db.AlertEvents.CountAsync(a => machineIds.Contains(a.MachineId));
+    }
+
+    private async Task Delete()
+    {
+        var toDelete = await Db.Clients.FindAsync(Id);
+        if (toDelete is null) return;
+
+        Db.Clients.Remove(toDelete);
+        await Db.SaveChangesAsync();
+
+        Nav.NavigateTo("/");
+    }
+
+    private sealed class EmptyModel { }
+}

@@ -1,0 +1,21 @@
+bin/
+obj/
+*.user
+.vs/
+
+# Build output — distributed via GitHub Releases instead of committed here.
+publish/
+
+# Pre-built binaries served from the live Downloads page to this company's own clients — not
+# source, and includes a tool (NetDiag) with no source in this repo at all.
+src/PCDiagnostics.Server/DownloadableTools/
+
+# SQLite databases (local dev/test runs, and the Windows Standalone Data/ folder).
+*.db
+*.db-shm
+*.db-wal
+
+# Local overrides that may carry machine-specific paths or secrets — appsettings.json itself
+# (no secrets, just shape/defaults) stays tracked.
+appsettings.Local.json
+appsettings.Development.json

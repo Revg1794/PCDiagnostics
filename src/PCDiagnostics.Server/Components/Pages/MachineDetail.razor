@@ -1,0 +1,199 @@
+@page "/machines/{Id:int}"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@using System.Text.Json
+
+<PageTitle>@(machine?.Label ?? "Machine")</PageTitle>
+
+<div class="page">
+    @if (machine is null)
+    {
+        <p class="empty-state">Machine not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card-header">
+            <h2>@machine.Label <span class="empty-state">&mdash; @machine.Client?.Name</span></h2>
+            <a class="btn btn-secondary" href="@($"/machines/{Id}/delete")">Delete machine</a>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><h2>Scan history</h2></div>
+
+            @if (scans.Count == 0)
+            {
+                <p class="empty-state">No scans reported yet. This machine will appear here once its agent posts a scan.</p>
+            }
+            else
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Completed</th>
+                            <th>Health</th>
+                            <th>Findings</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var scan in scans)
+                        {
+                            <tr>
+                                <td>@scan.CompletedAt.ToLocalTime().ToString("g")</td>
+                                <td><span class="badge @HealthBadgeClass(scan.HealthScore)">@scan.HealthScore</span></td>
+                                <td class="pill-counts">
+                                    <span>@scan.CriticalCount critical</span>
+                                    <span>@scan.WarningCount warning</span>
+                                    <span>@scan.OkCount ok</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @if (alerts.Count > 0)
+        {
+            <div class="card">
+                <div class="card-header"><h2>Recent alerts</h2></div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>When</th>
+                            <th>Alert</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var alert in alerts)
+                        {
+                            <tr>
+                                <td>@alert.CreatedAt.ToLocalTime().ToString("g")</td>
+                                <td style="white-space: pre-line">@alert.Message</td>
+                                <td>
+                                    @if (alert.ResolvedByName is not null)
+                                    {
+                                        <span class="badge badge-ok">🎉 @alert.ResolvedByName</span>
+                                    }
+                                    else if (alert.ClaimedByName is not null)
+                                    {
+                                        <a class="badge badge-warning row-link" href="@($"/alerts/{alert.Id}/claim")" style="text-decoration: none">✅ @alert.ClaimedByName</a>
+                                    }
+                                    else
+                                    {
+                                        <a class="btn btn-secondary" href="@($"/alerts/{alert.Id}/claim")">Claim</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (latestReport is not null)
+        {
+            <div class="card">
+                <div class="card-header"><h2>Latest report findings</h2></div>
+
+                @foreach (var group in latestReport.Results.GroupBy(r => r.Category).OrderBy(g => g.Min(r => SeveritySortKey(r.Severity))))
+                {
+                    <h3>@group.Key</h3>
+                    <table>
+                        <tbody>
+                            @foreach (var result in group.OrderBy(r => SeveritySortKey(r.Severity)))
+                            {
+                                <tr>
+                                    <td style="width: 5.5em"><span class="badge @SeverityBadgeClass(result.Severity)">@result.Severity</span></td>
+                                    <td>
+                                        <strong>@result.Name</strong> &mdash; @result.Message
+                                        @if (!string.IsNullOrWhiteSpace(result.Recommendation))
+                                        {
+                                            <div class="empty-state">@result.Recommendation</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Machine? machine;
+    private List<ScanRecord> scans = [];
+    private List<AlertEvent> alerts = [];
+    private ScanReport? latestReport;
+
+    protected override async Task OnInitializedAsync()
+    {
+        machine = await Db.Machines.Include(m => m.Client).AsNoTracking().FirstOrDefaultAsync(m => m.Id == Id);
+        if (machine is null) return;
+
+        // SQLite can't translate ORDER BY on DateTimeOffset server-side, so order in memory.
+        scans = (await Db.ScanRecords
+            .AsNoTracking()
+            .Where(s => s.MachineId == Id)
+            .ToListAsync())
+            .OrderByDescending(s => s.CompletedAt)
+            .Take(30)
+            .ToList();
+
+        alerts = (await Db.AlertEvents
+            .AsNoTracking()
+            .Where(a => a.MachineId == Id)
+            .ToListAsync())
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(10)
+            .ToList();
+
+        var latest = scans.FirstOrDefault();
+        if (latest is not null)
+        {
+            try
+            {
+                latestReport = JsonSerializer.Deserialize<ScanReport>(latest.ReportJson, jsonOptions);
+            }
+            catch (JsonException)
+            {
+                latestReport = null;
+            }
+        }
+    }
+
+    private static readonly JsonSerializerOptions jsonOptions = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
+
+    private static string HealthBadgeClass(int score) => score switch
+    {
+        >= 80 => "badge-ok",
+        >= 50 => "badge-warning",
+        _ => "badge-critical"
+    };
+
+    private static string SeverityBadgeClass(Severity s) => s switch
+    {
+        Severity.Critical => "badge-critical",
+        Severity.Warning => "badge-warning",
+        Severity.Ok => "badge-ok",
+        _ => "badge-muted"
+    };
+
+    private static int SeveritySortKey(Severity s) => s switch
+    {
+        Severity.Critical => 0,
+        Severity.Warning => 1,
+        Severity.Info => 2,
+        Severity.Ok => 3,
+        _ => 4
+    };
+}

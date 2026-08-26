@@ -1,0 +1,131 @@
+@page "/alerts/{Id:int}/claim"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject IAlertNotifier Notifier
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Claim Alert</PageTitle>
+
+<div class="page">
+    @if (alertEvent is null)
+    {
+        <p class="empty-state">Alert not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="@($"/machines/{alertEvent.MachineId}")">&larr; @alertEvent.Machine?.Label</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>@alertEvent.Machine?.Client?.Name &mdash; @alertEvent.Machine?.Label</h2></div>
+            <p style="white-space: pre-line">@alertEvent.Message</p>
+
+            @if (alertEvent.ClaimedByName is null)
+            {
+                <EditForm Model="ClaimInput" OnValidSubmit="Claim" FormName="claim-alert">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+
+                    <label for="name">Your name</label>
+                    <InputText id="name" @bind-Value="ClaimInput!.Name" placeholder="e.g. Mike" />
+
+                    <button type="submit">I'm on this</button>
+                </EditForm>
+            }
+            else
+            {
+                <div class="key-callout">
+                    <strong>✅ Claimed by @alertEvent.ClaimedByName</strong> at @alertEvent.ClaimedAt?.ToLocalTime().ToString("g")
+                </div>
+
+                @if (alertEvent.ResolvedByName is null)
+                {
+                    <EditForm Model="ResolveInput" OnValidSubmit="Resolve" FormName="resolve-alert">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        <label for="resolvedName">Your name</label>
+                        <InputText id="resolvedName" @bind-Value="ResolveInput!.Name" placeholder="e.g. Mike" />
+
+                        <button type="submit">Mark as complete</button>
+                    </EditForm>
+                }
+                else
+                {
+                    <div class="key-callout">
+                        <strong>🎉 Resolved by @alertEvent.ResolvedByName</strong> at @alertEvent.ResolvedAt?.ToLocalTime().ToString("g")
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "claim-alert")]
+    private InputModel? ClaimInput { get; set; }
+
+    [SupplyParameterFromForm(FormName = "resolve-alert")]
+    private InputModel? ResolveInput { get; set; }
+
+    private AlertEvent? alertEvent;
+
+    protected override async Task OnInitializedAsync()
+    {
+        alertEvent = await Db.AlertEvents
+            .Include(a => a.Machine).ThenInclude(m => m!.Client)
+            .FirstOrDefaultAsync(a => a.Id == Id);
+
+        // [SupplyParameterFromForm] leaves whichever form *wasn't* the one just submitted (or
+        // neither, on a plain GET) as null — default both so the forms always have a model to bind.
+        ClaimInput ??= new();
+        ResolveInput ??= new();
+    }
+
+    private async Task Claim()
+    {
+        // Guards against a double-click / race where two people submit at nearly the same time.
+        if (alertEvent is null || alertEvent.ClaimedByName is not null)
+            return;
+
+        alertEvent.ClaimedByName = ClaimInput?.Name.Trim();
+        alertEvent.ClaimedAt = DateTimeOffset.UtcNow;
+        await Db.SaveChangesAsync();
+
+        await UpdateProviderMessageAsync();
+    }
+
+    private async Task Resolve()
+    {
+        if (alertEvent is null || alertEvent.ClaimedByName is null || alertEvent.ResolvedByName is not null)
+            return;
+
+        alertEvent.ResolvedByName = ResolveInput?.Name.Trim();
+        alertEvent.ResolvedAt = DateTimeOffset.UtcNow;
+        await Db.SaveChangesAsync();
+
+        await UpdateProviderMessageAsync();
+    }
+
+    private async Task UpdateProviderMessageAsync()
+    {
+        if (alertEvent?.ProviderMessageId is null)
+            return;
+
+        var edited = alertEvent.Message;
+        if (alertEvent.ClaimedByName is not null)
+            edited += $"\n\n✅ Claimed by {alertEvent.ClaimedByName} at {alertEvent.ClaimedAt:yyyy-MM-dd HH:mm} UTC";
+        if (alertEvent.ResolvedByName is not null)
+            edited += $"\n🎉 Resolved by {alertEvent.ResolvedByName} at {alertEvent.ResolvedAt:yyyy-MM-dd HH:mm} UTC";
+
+        await Notifier.EditAsync(alertEvent.ProviderMessageId, edited);
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+    }
+}

@@ -1,0 +1,80 @@
+@page "/clients/add"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Add Client</PageTitle>
+
+<div class="page">
+    <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+    <div class="card">
+        <div class="card-header"><h2>Add Client</h2></div>
+
+        <EditForm Model="Input" OnValidSubmit="Save" FormName="add-client">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <label for="name">Client name</label>
+            <InputText id="name" @bind-Value="Input.Name" />
+
+            <label for="contactName">Contact name <span class="empty-state">(optional)</span></label>
+            <InputText id="contactName" @bind-Value="Input.ContactName" />
+
+            <label for="contactPhone">Contact phone <span class="empty-state">(optional)</span></label>
+            <InputText id="contactPhone" @bind-Value="Input.ContactPhone" />
+
+            <label for="contactEmail">Contact email <span class="empty-state">(optional)</span></label>
+            <InputText id="contactEmail" @bind-Value="Input.ContactEmail" />
+
+            <label for="address">Address <span class="empty-state">(optional)</span></label>
+            <InputText id="address" @bind-Value="Input.Address" />
+
+            <button type="submit">Save</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    private async Task Save()
+    {
+        Db.Clients.Add(new Client
+        {
+            Name = Input.Name.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow,
+            ContactName = NullIfBlank(Input.ContactName),
+            ContactPhone = NullIfBlank(Input.ContactPhone),
+            ContactEmail = NullIfBlank(Input.ContactEmail),
+            Address = NullIfBlank(Input.Address)
+        });
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("/");
+    }
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(200)]
+        public string Name { get; set; } = "";
+
+        [StringLength(200)]
+        public string? ContactName { get; set; }
+
+        [StringLength(50)]
+        public string? ContactPhone { get; set; }
+
+        [StringLength(200)]
+        [EmailAddress]
+        public string? ContactEmail { get; set; }
+
+        [StringLength(300)]
+        public string? Address { get; set; }
+    }
+}

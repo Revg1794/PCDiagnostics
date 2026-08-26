@@ -1,0 +1,53 @@
+<Window x:Class="PCDiagnostics.Server.ServerSetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Fullstack IT Solutions — Fleet Server Setup"
+        Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="13">
+    <StackPanel Margin="20">
+        <TextBlock Text="Fleet Server Setup" FontSize="18" FontWeight="Bold" Margin="0,0,0,4"/>
+        <TextBlock Text="Sets this machine up as either its own local fleet dashboard, or a relay that forwards scans to the central dashboard."
+                   TextWrapping="Wrap" Foreground="#555555" Margin="0,0,0,16"/>
+
+        <TextBlock Text="Mode" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <RadioButton x:Name="StandaloneRadio" Content="Standalone — this machine is its own dashboard"
+                     GroupName="Mode" IsChecked="True" Checked="ModeRadio_Checked" Margin="0,0,0,4"/>
+        <RadioButton x:Name="RelayRadio" Content="Relay — forward everything to the central dashboard"
+                     GroupName="Mode" Checked="ModeRadio_Checked" Margin="0,0,0,12"/>
+
+        <StackPanel x:Name="StandalonePanel">
+            <TextBlock Text="Local port" FontWeight="SemiBold"/>
+            <TextBlock Text="Other machines on this network reach the dashboard at http://this-machine:port"
+                       Foreground="#777777" FontSize="11" Margin="0,0,0,2" TextWrapping="Wrap"/>
+            <TextBox x:Name="PortBox" Padding="6,4" Margin="0,2,0,12" Text="5000"/>
+
+            <TextBlock Text="Admin email" FontWeight="SemiBold"/>
+            <TextBlock Text="This is your login username. It doesn't need to be a real, working address."
+                       Foreground="#777777" FontSize="11" Margin="0,0,0,2" TextWrapping="Wrap"/>
+            <TextBox x:Name="AdminEmailBox" Padding="6,4" Margin="0,2,0,12"/>
+
+            <TextBlock Text="Admin password" FontWeight="SemiBold"/>
+            <PasswordBox x:Name="AdminPasswordBox" Padding="6,4" Margin="0,2,0,8"/>
+            <TextBlock Text="Confirm password" Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
+            <PasswordBox x:Name="ConfirmPasswordBox" Padding="6,4" Margin="0,2,0,12"/>
+        </StackPanel>
+
+        <StackPanel x:Name="RelayPanel" Visibility="Collapsed">
+            <TextBlock Text="Upstream collector URL" FontWeight="SemiBold"/>
+            <TextBlock Text="The central dashboard this relay forwards scans to."
+                       Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
+            <TextBox x:Name="UpstreamUrlBox" Padding="6,4" Margin="0,2,0,12" Text="https://collector.example.com"/>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+            <Button x:Name="InstallButton" Content="Install" Padding="16,6"
+                    Click="InstallButton_Click" IsDefault="True"/>
+        </StackPanel>
+
+        <Border Background="#F4F5F7" CornerRadius="6" Padding="12" Margin="0,16,0,0"
+                x:Name="StatusPanel" Visibility="Collapsed">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap"/>
+        </Border>
+    </StackPanel>
+</Window>

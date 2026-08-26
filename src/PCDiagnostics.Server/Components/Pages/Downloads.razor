@@ -1,0 +1,46 @@
+@page "/downloads"
+@attribute [Authorize]
+@inject IConfiguration Config
+
+<PageTitle>Downloads</PageTitle>
+
+<div class="page">
+    <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+    <div class="card-header"><h2>Downloads</h2></div>
+
+    <div class="card">
+        <div class="card-header"><h2>PC Diagnostics</h2></div>
+        <p>Run in front of a client to scan a machine's health and build a repair quote on the spot.</p>
+        <a class="btn" href="downloads/files/FullstackITSolutions-PCDiagnostics.zip">Download (.zip)</a>
+        <p class="empty-state">Portable &mdash; no install needed. Unzip and run PCDiagnostics.App.exe as Administrator.</p>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2>Network Diagnostics</h2></div>
+        <p>Scans and reports on a client site's network &mdash; connectivity, WiFi, ports, subnet.</p>
+        <a class="btn" href="downloads/files/FullstackITSolutions-NetDiag.exe">Download (.exe)</a>
+        <p class="empty-state">Portable &mdash; no install needed.</p>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2>Fleet Agent</h2></div>
+        <p>Enrolls a machine into ongoing monitoring so it shows up on this dashboard. You'll need an API key from
+            a machine's <a href="/">Add Machine</a> page first.</p>
+        <a class="btn" href="downloads/files/FullstackITSolutions-FleetAgent.zip">Download (.zip)</a>
+        <p class="empty-state">
+            Unzip on the target machine, then run as Administrator (in PowerShell, not Command Prompt):<br />
+            <code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force</code><br />
+            <code>.\install-agent.ps1 -ApiKey "&lt;key&gt;" -CollectorUrl "@collectorUrl" -AgentExePath ".\PCDiagnostics.Agent.exe"</code>
+        </p>
+    </div>
+</div>
+
+@code {
+    private string collectorUrl = "";
+
+    protected override void OnInitialized()
+    {
+        collectorUrl = Config["Fleet:CollectorUrl"] ?? "http://localhost:5285";
+    }
+}

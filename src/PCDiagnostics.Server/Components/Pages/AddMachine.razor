@@ -1,0 +1,110 @@
+@page "/clients/{ClientId:int}/machines/add"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject IConfiguration Config
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Add Machine</PageTitle>
+
+<div class="page">
+    @if (client is null)
+    {
+        <p class="empty-state">Client not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        @if (createdApiKey is null)
+        {
+            <div class="card">
+                <div class="card-header"><h2>Add Machine &mdash; @client.Name</h2></div>
+
+                <EditForm Model="Input" OnValidSubmit="Save" FormName="add-machine">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+
+                    <label for="label">Machine label</label>
+                    <InputText id="label" @bind-Value="Input.Label" placeholder="e.g. Front Desk PC" />
+
+                    <button type="submit">Create</button>
+                </EditForm>
+            </div>
+        }
+        else
+        {
+            <div class="card">
+                <div class="card-header"><h2>Machine created &mdash; @createdMachineLabel</h2></div>
+
+                <div class="key-callout">
+                    <strong>Copy this API key now &mdash; it will not be shown again.</strong>
+                    <code>@createdApiKey</code>
+                </div>
+                <p class="empty-state">
+                    You'll likely hit "running scripts is disabled on this system" when you try to run the install
+                    script below &mdash; that's normal on a fresh Windows machine, not an error with the key. Run
+                    <code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force</code> first in the same
+                    PowerShell window (not Command Prompt) to allow it just for that session.
+                </p>
+
+                <p>
+                    <a href="/downloads">Download the Fleet Agent</a> onto the target machine, unzip it, then run
+                    as Administrator from inside the unzipped folder:
+                </p>
+                <div class="key-callout">
+                    <code>.\install-agent.ps1 -ApiKey "@createdApiKey" -CollectorUrl "@collectorUrl" -AgentExePath ".\PCDiagnostics.Agent.exe"</code>
+                </div>
+                <p class="empty-state">
+                    If that fails with a script-execution error, run
+                    <code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force</code> first, then re-run
+                    the command above in the same window.
+                </p>
+
+                <a class="btn" href="/">Back to Clients</a>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int ClientId { get; set; }
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    private Client? client;
+    private string? createdApiKey;
+    private string? createdMachineLabel;
+    private string collectorUrl = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        client = await Db.Clients.FindAsync(ClientId);
+        collectorUrl = Config["Fleet:CollectorUrl"] ?? "http://localhost:5285";
+    }
+
+    private async Task Save()
+    {
+        var (plaintextKey, hash) = ApiKey.Generate();
+        var machine = new Machine
+        {
+            ClientId = ClientId,
+            Label = Input.Label.Trim(),
+            ApiKeyHash = hash,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        Db.Machines.Add(machine);
+        await Db.SaveChangesAsync();
+
+        createdApiKey = plaintextKey;
+        createdMachineLabel = machine.Label;
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(200)]
+        public string Label { get; set; } = "";
+    }
+}

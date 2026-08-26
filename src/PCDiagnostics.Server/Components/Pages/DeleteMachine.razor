@@ -1,0 +1,64 @@
+@page "/machines/{Id:int}/delete"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+
+<PageTitle>Delete Machine</PageTitle>
+
+<div class="page">
+    @if (machine is null)
+    {
+        <p class="empty-state">Machine not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="@($"/machines/{Id}")">&larr; @machine.Label</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>Delete "@machine.Label"?</h2></div>
+
+            <p>
+                This permanently deletes <strong>@machine.Label</strong> (@machine.Client?.Name) along with its
+                @scanCount scan(s) and @alertCount alert(s). This cannot be undone. Its API key will stop working
+                immediately.
+            </p>
+
+            <EditForm Model="Input" OnValidSubmit="Delete" FormName="delete-machine">
+                <button type="submit" class="btn" style="background: var(--critical)">Delete permanently</button>
+                <a class="btn btn-secondary" href="@($"/machines/{Id}")">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private readonly EmptyModel Input = new();
+
+    private Machine? machine;
+    private int scanCount;
+    private int alertCount;
+
+    private sealed class EmptyModel { }
+
+    protected override async Task OnInitializedAsync()
+    {
+        machine = await Db.Machines.Include(m => m.Client).AsNoTracking().FirstOrDefaultAsync(m => m.Id == Id);
+        if (machine is null) return;
+
+        scanCount = await Db.ScanRecords.CountAsync(s => s.MachineId == Id);
+        alertCount = await Db.AlertEvents.CountAsync(a => a.MachineId == Id);
+    }
+
+    private async Task Delete()
+    {
+        var toDelete = await Db.Machines.FindAsync(Id);
+        if (toDelete is null) return;
+
+        Db.Machines.Remove(toDelete);
+        await Db.SaveChangesAsync();
+
+        Nav.NavigateTo("/");
+    }
+}
