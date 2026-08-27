@@ -5,6 +5,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    <script>
+        // Before the stylesheets so a saved dark preference never flashes white. No stored choice
+        // falls back to the OS preference; the topbar toggle stores an explicit one. try/catch:
+        // localStorage can throw (privacy modes), and the dashboard must render regardless.
+        (function () {
+            try {
+                var theme = localStorage.getItem("fleet-theme");
+                if (theme === "dark" || (theme === null && window.matchMedia("(prefers-color-scheme: dark)").matches))
+                    document.documentElement.setAttribute("data-theme", "dark");
+            } catch (e) { }
+        })();
+        window.toggleTheme = function () {
+            var root = document.documentElement;
+            var toDark = root.getAttribute("data-theme") !== "dark";
+            if (toDark) root.setAttribute("data-theme", "dark");
+            else root.removeAttribute("data-theme");
+            try { localStorage.setItem("fleet-theme", toDark ? "dark" : "light"); } catch (e) { }
+        };
+    </script>
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="PCDiagnostics.Server.styles.css" />
     <HeadOutlet />

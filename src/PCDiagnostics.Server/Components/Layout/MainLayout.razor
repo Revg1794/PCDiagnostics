@@ -5,6 +5,11 @@
         <div class="topbar">
             <a href="/">Fullstack IT Solutions &mdash; Fleet Dashboard</a>
             <div class="topbar-actions">
+                @* Plain HTML onclick, not @onclick — these pages render statically (SSR form
+                   posts, no interactive circuit), so the handler must live in the browser. The
+                   icon is CSS-driven; see #theme-toggle in app.css. *@
+                <button type="button" id="theme-toggle" class="btn btn-secondary"
+                        onclick="toggleTheme()" title="Toggle dark mode"></button>
                 <a class="btn btn-secondary" href="/settings/alerts">Alert Settings</a>
                 <a class="btn btn-secondary" href="Account/Manage/ChangePassword">Change password</a>
                 <form action="Account/Logout" method="post">

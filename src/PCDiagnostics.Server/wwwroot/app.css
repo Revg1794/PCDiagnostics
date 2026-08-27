@@ -31,6 +31,7 @@ h1:focus {
 /* ---- Fleet Dashboard ---- */
 
 :root {
+    color-scheme: light;
     --bg: #f4f5f7;
     --surface: #ffffff;
     --border: #dde1e6;
@@ -40,6 +41,26 @@ h1:focus {
     --ok: #1a9c5a;
     --warning: #b8790a;
     --critical: #c8342a;
+    --callout-bg: #fff8e1;
+    --callout-border: #e6c766;
+}
+
+/* Toggled by the topbar button (persisted in localStorage) or inherited from the OS preference on
+   first visit — see the inline script in App.razor's head, which stamps this attribute before
+   first paint so a saved dark preference doesn't flash white. */
+[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #14161c;
+    --surface: #1e222b;
+    --border: #363c49;
+    --text: #e6e9f0;
+    --text-muted: #98a0af;
+    --accent: #4d84f0;
+    --ok: #1fae66;
+    --warning: #c98f1c;
+    --critical: #d4453a;
+    --callout-bg: #2a2617;
+    --callout-border: #6b5c22;
 }
 
 body {
@@ -211,8 +232,8 @@ a.row-link:hover {
 }
 
 .key-callout {
-    background: #fff8e1;
-    border: 1px solid #e6c766;
+    background: var(--callout-bg);
+    border: 1px solid var(--callout-border);
     border-radius: 8px;
     padding: 1rem;
     margin: 1rem 0;
@@ -247,7 +268,14 @@ input[type=text], input[type=password], input[type=email] {
     font-size: 0.95rem;
     box-sizing: border-box;
     margin-bottom: 0.5rem;
+    background: var(--surface);
+    color: var(--text);
 }
+
+/* The toggle's icon comes from CSS, not JS-set text — Blazor's enhanced navigation re-renders the
+   topbar on every page change, which would reset any text a script had put in the button. */
+#theme-toggle::before { content: "🌙"; }
+[data-theme="dark"] #theme-toggle::before { content: "☀️"; }
 
 label {
     display: block;
