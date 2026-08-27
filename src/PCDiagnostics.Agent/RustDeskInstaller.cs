@@ -26,13 +26,16 @@ public static class RustDeskInstaller
         Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows",
         "ServiceProfiles", "LocalService", "AppData", "Roaming", "RustDesk", "config");
 
-    /// <summary>Returns the generated password, and the RustDesk ID if it could be read back (null
-    /// if not — best-effort; the Agent's regular scan cycle can retry the ID read later, since
-    /// reporting it to the dashboard already self-heals by design). onProgress, if given, is called
-    /// with a short description before each major step — added after this install hung silently
-    /// with no way to tell which step it was stuck on; every step is now both timeout-bounded (see
-    /// RunCapturedAsync) and visible on screen as it happens.</summary>
-    public static async Task<(string Password, string? RustDeskId)> InstallAsync(string relayHost, string relayKey, Action<string>? onProgress = null)
+    /// <summary>Returns the generated password (null in ask-first mode, which has no password at
+    /// all), and the RustDesk ID if it could be read back (null if not — best-effort; the Agent's
+    /// regular scan cycle can retry the ID read later, since reporting it to the dashboard already
+    /// self-heals by design). requireApproval switches RustDesk to click approve-mode: every
+    /// incoming connection shows an Accept prompt on this machine instead of accepting a saved
+    /// password — no unattended access. onProgress, if given, is called with a short description
+    /// before each major step — added after this install hung silently with no way to tell which
+    /// step it was stuck on; every step is now both timeout-bounded (see RunCapturedAsync) and
+    /// visible on screen as it happens.</summary>
+    public static async Task<(string? Password, string? RustDeskId)> InstallAsync(string relayHost, string relayKey, bool requireApproval, Action<string>? onProgress = null)
     {
         if (!File.Exists(BundledExePath))
             throw new InvalidOperationException("RustDesk client isn't bundled with this build — run scripts/download-rustdesk.ps1 before publishing.");
@@ -66,13 +69,19 @@ public static class RustDeskInstaller
         var identityFile = Path.Combine(UserConfigDir, "RustDesk.toml");
         await WaitForFileAsync(identityFile, TimeSpan.FromSeconds(60));
 
-        onProgress?.Invoke("Setting the access password...");
-        var password = GeneratePassword();
-        StartDetached(InstalledExePath, $"--password \"{password}\"");
-        // The file merely existing isn't proof the password landed (first run creates the file
-        // before any password is set, possibly with an empty password = '' field) — wait for a
-        // non-empty encrypted password value to show up.
-        await WaitForFileContentAsync(identityFile, @"password\s*=\s*'[^']+'", TimeSpan.FromSeconds(60));
+        // Ask-first mode has no password at all — click approve-mode disables password auth
+        // entirely, so setting one would only mislead whoever reads it off the success screen.
+        string? password = null;
+        if (!requireApproval)
+        {
+            onProgress?.Invoke("Setting the access password...");
+            password = GeneratePassword();
+            StartDetached(InstalledExePath, $"--password \"{password}\"");
+            // The file merely existing isn't proof the password landed (first run creates the file
+            // before any password is set, possibly with an empty password = '' field) — wait for a
+            // non-empty encrypted password value to show up.
+            await WaitForFileContentAsync(identityFile, @"password\s*=\s*'[^']+'", TimeSpan.FromSeconds(60));
+        }
 
         onProgress?.Invoke("Registering the RustDesk service...");
         if (!await IsServiceRegisteredAsync())
@@ -88,7 +97,7 @@ public static class RustDeskInstaller
 
         onProgress?.Invoke("Writing network configuration...");
         Directory.CreateDirectory(ServiceConfigDir);
-        WriteNetworkConfig(relayHost, relayKey);
+        WriteNetworkConfig(relayHost, relayKey, requireApproval);
         CopyIdentityConfig();
 
         onProgress?.Invoke("Starting the RustDesk service...");
@@ -165,10 +174,20 @@ public static class RustDeskInstaller
     }
 
     // Field names/shape confirmed against a real hbbs/hbbr instance during the spike, not from
-    // documentation alone — approve-mode/allow-logon-screen-password are what make this unattended
-    // (a permanent password alone still waits for a click, or fails at a locked screen, without them).
-    private static void WriteNetworkConfig(string relayHost, string relayKey)
+    // documentation alone. Two approval modes:
+    //  - unattended: approve-mode 'password' + allow-logon-screen-password are what make it truly
+    //    unattended (a permanent password alone still waits for a click, or fails at a locked
+    //    screen, without them);
+    //  - ask-first: approve-mode 'click' shows an Accept prompt on this machine for every incoming
+    //    connection and disables password auth entirely (no logon-screen line — it's meaningless
+    //    when a person must be present to click anyway).
+    private static void WriteNetworkConfig(string relayHost, string relayKey, bool requireApproval)
     {
+        var approvalLines = requireApproval
+            ? "approve-mode = 'click'\n"
+            : "approve-mode = 'password'\n" +
+              "allow-logon-screen-password = 'Y'\n";
+
         var content =
             $"rendezvous_server = '{relayHost}:21116'\n" +
             "nat_type = 1\n" +
@@ -180,8 +199,7 @@ public static class RustDeskInstaller
             $"custom-rendezvous-server = '{relayHost}'\n" +
             $"key = '{relayKey}'\n" +
             $"relay-server = '{relayHost}'\n" +
-            "approve-mode = 'password'\n" +
-            "allow-logon-screen-password = 'Y'\n";
+            approvalLines;
 
         File.WriteAllText(Path.Combine(ServiceConfigDir, "RustDesk2.toml"), content);
     }

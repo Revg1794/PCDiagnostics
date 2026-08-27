@@ -21,6 +21,9 @@ public partial class SetupWindow : Window
         RemoteControlCheckBox.IsChecked = existing?.RemoteControlEnabled == true;
         RelayHostBox.Text = existing?.RemoteControlRelayHost ?? "";
         RelayKeyBox.Text = existing?.RemoteControlRelayKey ?? "";
+        // Same radio group, so checking one unchecks the other; XAML default is Unattended.
+        if (existing?.RemoteControlRequireApproval == true)
+            AskFirstRadio.IsChecked = true;
 
         TestNowButton.IsEnabled = existing is not null;
         UninstallButton.IsEnabled = existing is not null;
@@ -40,6 +43,7 @@ public partial class SetupWindow : Window
         var remoteControlEnabled = RemoteControlCheckBox.IsChecked == true;
         var relayHost = RelayHostBox.Text.Trim();
         var relayKey = RelayKeyBox.Text.Trim();
+        var requireApproval = AskFirstRadio.IsChecked == true;
 
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(collectorUrl))
         {
@@ -71,7 +75,8 @@ public partial class SetupWindow : Window
                 CollectorUrl = collectorUrl,
                 RemoteControlEnabled = remoteControlEnabled,
                 RemoteControlRelayHost = remoteControlEnabled ? relayHost : null,
-                RemoteControlRelayKey = remoteControlEnabled ? relayKey : null
+                RemoteControlRelayKey = remoteControlEnabled ? relayKey : null,
+                RemoteControlRequireApproval = remoteControlEnabled && requireApproval
             });
 
             var exePath = Environment.ProcessPath
@@ -83,15 +88,16 @@ public partial class SetupWindow : Window
             if (remoteControlEnabled)
             {
                 ShowStatus("Setting up remote control (this can take a minute)...", isError: false);
-                var (password, _) = await RustDeskInstaller.InstallAsync(relayHost, relayKey,
+                var (password, _) = await RustDeskInstaller.InstallAsync(relayHost, relayKey, requireApproval,
                     onProgress: step =>
                     {
                         lastStep = step;
                         ShowStatus($"Setting up remote control: {step}", isError: false);
                     });
-                remoteControlNote =
-                    $" Remote control is set up. Its password is: {password}\n\nCopy this now — it will not be shown again. " +
-                    "If it's lost, uninstall and reinstall remote control to generate a new one.";
+                remoteControlNote = password is null
+                    ? " Remote control is set up in ask-first mode: each incoming connection shows an Accept prompt on this machine, and there is no saved password."
+                    : $" Remote control is set up. Its password is: {password}\n\nCopy this now — it will not be shown again. " +
+                      "If it's lost, uninstall and reinstall remote control to generate a new one.";
             }
 
             TestNowButton.IsEnabled = true;

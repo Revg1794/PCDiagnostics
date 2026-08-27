@@ -14,4 +14,8 @@ public sealed class AgentConfig
     public bool RemoteControlEnabled { get; set; }
     public string? RemoteControlRelayHost { get; set; }
     public string? RemoteControlRelayKey { get; set; }
+
+    // When true, incoming connections show an Accept popup on this machine instead of using a
+    // saved password (RustDesk's click approve-mode) — no unattended access at all.
+    public bool RemoteControlRequireApproval { get; set; }
 }

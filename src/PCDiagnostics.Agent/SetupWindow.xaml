@@ -33,7 +33,15 @@
                        Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
             <TextBox x:Name="RelayHostBox" Padding="6,4" Margin="0,2,0,8"/>
             <TextBlock Text="Relay key" FontWeight="SemiBold"/>
-            <TextBox x:Name="RelayKeyBox" Padding="6,4" Margin="0,2,0,16"/>
+            <TextBox x:Name="RelayKeyBox" Padding="6,4" Margin="0,2,0,12"/>
+
+            <TextBlock Text="Connection approval" FontWeight="SemiBold"/>
+            <RadioButton x:Name="UnattendedRadio" GroupName="RcApproval" IsChecked="True" Margin="0,2,0,2"
+                         Content="Unattended — staff connect anytime with a saved password"/>
+            <RadioButton x:Name="AskFirstRadio" GroupName="RcApproval" Margin="0,0,0,2"
+                         Content="Ask first — a popup on this machine must be accepted"/>
+            <TextBlock Text="Ask first means no one can connect unless someone is at this machine to click Accept — better for privacy, but no help after hours or at a locked screen."
+                       Foreground="#777777" FontSize="11" Margin="0,0,0,16" TextWrapping="Wrap"/>
         </StackPanel>
 
         <Grid>
