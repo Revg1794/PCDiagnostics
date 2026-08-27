@@ -2,6 +2,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Windows;
 using System.Windows.Media;
+using PCDiagnostics.Contracts;
 
 namespace PCDiagnostics.Server;
 
@@ -10,6 +11,7 @@ public partial class ServerSetupWindow : Window
     public ServerSetupWindow()
     {
         InitializeComponent();
+        VersionText.Text = AppVersion.Display;
     }
 
     private void ModeRadio_Checked(object sender, RoutedEventArgs e)

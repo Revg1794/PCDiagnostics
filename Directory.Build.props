@@ -1,0 +1,13 @@
+<Project>
+  <!-- Single source of truth for the version shown in the wizards and the dashboard footer.
+       Bump Version when shipping; the build timestamp is appended automatically so "is this
+       machine running the build I just published?" is answerable at a glance — the exact
+       question that cost hours of stale-binary confusion during Phase C testing. -->
+  <PropertyGroup>
+    <Version>1.1.0</Version>
+    <!-- The SDK otherwise appends the git commit hash on its own, which would fight the
+         build-stamp suffix below. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion>$(Version) (built $([System.DateTime]::Now.ToString("yyyy-MM-dd HH:mm")))</InformationalVersion>
+  </PropertyGroup>
+</Project>

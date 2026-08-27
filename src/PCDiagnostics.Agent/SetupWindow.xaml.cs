@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
+using PCDiagnostics.Contracts;
 
 namespace PCDiagnostics.Agent;
 
@@ -23,6 +24,7 @@ public partial class SetupWindow : Window
 
         TestNowButton.IsEnabled = existing is not null;
         UninstallButton.IsEnabled = existing is not null;
+        VersionText.Text = AppVersion.Display;
     }
 
     private void RemoteControlCheckBox_Toggled(object sender, RoutedEventArgs e)

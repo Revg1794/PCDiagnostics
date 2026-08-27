@@ -54,5 +54,8 @@
             <TextBox x:Name="StatusText" TextWrapping="Wrap" IsReadOnly="True"
                      BorderThickness="0" Background="Transparent" IsTabStop="False"/>
         </Border>
+
+        <TextBlock x:Name="VersionText" Foreground="#AAAAAA" FontSize="10"
+                   HorizontalAlignment="Right" Margin="0,12,0,0"/>
     </StackPanel>
 </Window>

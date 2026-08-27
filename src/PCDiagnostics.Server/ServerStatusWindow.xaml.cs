@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using PCDiagnostics.Contracts;
 
 namespace PCDiagnostics.Server;
 
@@ -14,6 +15,7 @@ public partial class ServerStatusWindow : Window
     {
         InitializeComponent();
         _config = config;
+        VersionText.Text = AppVersion.Display;
 
         ModeText.Text = config.Mode == ServerMode.Standalone
             ? $"Standalone — local dashboard on port {config.Port}" + (config.EnableRemoteControl ? ", remote control enabled" : "")

@@ -24,5 +24,8 @@
                 x:Name="StatusPanel" Visibility="Collapsed">
             <TextBlock x:Name="StatusText" TextWrapping="Wrap"/>
         </Border>
+
+        <TextBlock x:Name="VersionText" Foreground="#AAAAAA" FontSize="10"
+                   HorizontalAlignment="Right" Margin="0,12,0,0"/>
     </StackPanel>
 </Window>
