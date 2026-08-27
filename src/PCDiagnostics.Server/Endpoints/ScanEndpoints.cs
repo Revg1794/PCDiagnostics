@@ -60,7 +60,15 @@ public static class ScanEndpoints
 
             machine.LastSeenAt = now;
             machine.StaleAlertSentAt = null;
-            machine.RustDeskId = report.RustDeskId;
+
+            // Only overwrite with a real value — never null. The Agent's ID read (--get-id) has
+            // documented per-version flakiness and runs under SYSTEM in the daily scheduled task,
+            // so a single failed read is expected noise; nulling here would make the dashboard's
+            // Connect card silently vanish until a later scan happened to succeed. The cost is
+            // that a genuinely uninstalled RustDesk leaves a stale ID behind — which fails
+            // visibly (Connect can't reach it) rather than invisibly, the better failure mode.
+            if (report.RustDeskId is not null)
+                machine.RustDeskId = report.RustDeskId;
 
             await db.SaveChangesAsync();
 
