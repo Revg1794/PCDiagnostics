@@ -18,11 +18,7 @@ public static class ScanEndpoints
     {
         app.MapPost("/api/scans", async (HttpRequest request, ApplicationDbContext db, IAlertNotifier notifier, IConfiguration config) =>
         {
-            if (!TryGetBearerToken(request, out var apiKey))
-                return Results.Unauthorized();
-
-            var apiKeyHash = ApiKey.Hash(apiKey);
-            var machine = await db.Machines.Include(m => m.Client).FirstOrDefaultAsync(m => m.ApiKeyHash == apiKeyHash);
+            var machine = await MachineAuth.AuthenticateAsync(request, db);
             if (machine is null)
                 return Results.Unauthorized();
 
@@ -64,6 +60,7 @@ public static class ScanEndpoints
 
             machine.LastSeenAt = now;
             machine.StaleAlertSentAt = null;
+            machine.RustDeskId = report.RustDeskId;
 
             await db.SaveChangesAsync();
 
@@ -115,15 +112,4 @@ public static class ScanEndpoints
         }
     }
 
-    private static bool TryGetBearerToken(HttpRequest request, out string token)
-    {
-        token = "";
-        var header = request.Headers.Authorization.ToString();
-        const string prefix = "Bearer ";
-        if (string.IsNullOrEmpty(header) || !header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        token = header[prefix.Length..].Trim();
-        return token.Length > 0;
-    }
 }

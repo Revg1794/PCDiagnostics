@@ -9,6 +9,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Machine> Machines => Set<Machine>();
     public DbSet<ScanRecord> ScanRecords => Set<ScanRecord>();
     public DbSet<AlertEvent> AlertEvents => Set<AlertEvent>();
+    public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+    public DbSet<RemediationAction> RemediationActions => Set<RemediationAction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -23,5 +25,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.Entity<AlertEvent>()
             .HasIndex(a => a.MachineId);
+
+        builder.Entity<RemediationAction>()
+            .HasIndex(r => new { r.MachineId, r.Status });
     }
 }

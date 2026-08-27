@@ -17,7 +17,9 @@ issues without duplicating work with a co-worker.
   machine's own desktop, so the PC's owner can see it too, not just IT staff.
 - **`src/PCDiagnostics.Server`** — the dashboard. One exe, two modes, chosen in its own setup wizard:
   - **Standalone** — this machine *is* the dashboard: a self-contained Blazor web app with its own
-    login and SQLite database, installed as a real Windows Service.
+    login and SQLite database, installed as a real Windows Service. Optionally self-hosts a
+    [RustDesk](https://github.com/rustdesk/rustdesk) relay too, so staff can remote-control an
+    enrolled machine straight from its dashboard page — see "Third-party components" below.
   - **Relay** — a transparent proxy that forwards scans from every Agent on this network up to a
     central Standalone instance elsewhere, for sites that would rather have one machine reach the
     internet than every PC individually.
@@ -67,6 +69,16 @@ The Agent publishes as a single Windows target:
 dotnet publish src\PCDiagnostics.Agent -c Release -o publish\agent
 ```
 
+Remote control bundles third-party RustDesk binaries that aren't committed to this repo (see
+"Third-party components" below) — run this once before publishing to fetch them:
+
+```
+.\scripts\download-rustdesk.ps1
+```
+
+Skipping it still produces a working build; only the remote-control feature will be missing from
+that output.
+
 ## Making this your own
 
 This was built for one company's branding and one company's server. Before distributing your own
@@ -81,6 +93,20 @@ build:
 There's deliberately no hardcoded default admin login — the Server's setup wizard always asks for
 an email and password, and a headless deploy without `Admin:Email`/`Admin:Password` configured will
 fail to start rather than silently create a guessable account.
+
+## Third-party components
+
+Remote control bundles unmodified, pre-built [RustDesk](https://github.com/rustdesk/rustdesk)
+binaries — self-hosted, not RustDesk's own public servers. RustDesk is AGPL-3.0 licensed; this
+project only launches and configures those binaries as separate processes (the same pattern used for
+Windows' own `sc.exe`/`netsh.exe`), it doesn't link against or modify their source. See
+[`THIRD-PARTY-LICENSES/RustDesk-SOURCE.md`](THIRD-PARTY-LICENSES/RustDesk-SOURCE.md) for the exact
+versions bundled and [`THIRD-PARTY-LICENSES/RustDesk-LICENSE.txt`](THIRD-PARTY-LICENSES/RustDesk-LICENSE.txt)
+for their license text.
+
+It also bundles [NSSM](https://nssm.cc/) (public domain) to run RustDesk's `hbbs`/`hbbr` as real
+Windows Services, since they don't implement the Service Control Manager protocol themselves — see
+[`THIRD-PARTY-LICENSES/NSSM-NOTICE.md`](THIRD-PARTY-LICENSES/NSSM-NOTICE.md).
 
 ## License
 

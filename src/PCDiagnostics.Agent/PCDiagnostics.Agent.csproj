@@ -13,6 +13,13 @@
     <ProjectReference Include="..\PCDiagnostics.Core\PCDiagnostics.Core.csproj" />
   </ItemGroup>
 
+  <!-- Bundled RustDesk client installer for remote control — fetched by
+       scripts/download-rustdesk.ps1, not committed to source control (see .gitignore). Wildcard-
+       matches zero files (and builds fine without it) if the download script hasn't been run yet. -->
+  <ItemGroup>
+    <None Include="RustDesk\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="PCDiagnostics.Contracts.Models" />
   </ItemGroup>

@@ -1,7 +1,7 @@
 @page "/"
 @attribute [Authorize]
 @inject ApplicationDbContext Db
-@inject IConfiguration Config
+@inject AlertSettingsProvider AlertSettingsProvider
 
 <PageTitle>Fleet Dashboard</PageTitle>
 
@@ -124,7 +124,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        staleAfterHours = Config.GetValue("Alerts:StaleAfterHours", 48);
+        (_, staleAfterHours) = await AlertSettingsProvider.GetAsync();
 
         clients = await Db.Clients
             .Include(c => c.Machines)

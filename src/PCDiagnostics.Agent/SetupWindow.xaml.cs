@@ -17,15 +17,27 @@ public partial class SetupWindow : Window
         ApiKeyBox.Text = existing?.ApiKey ?? "";
         CollectorUrlBox.Text = existing?.CollectorUrl is { Length: > 0 } url ? url : "https://collector.example.com";
 
+        RemoteControlCheckBox.IsChecked = existing?.RemoteControlEnabled == true;
+        RelayHostBox.Text = existing?.RemoteControlRelayHost ?? "";
+        RelayKeyBox.Text = existing?.RemoteControlRelayKey ?? "";
+
         TestNowButton.IsEnabled = existing is not null;
         UninstallButton.IsEnabled = existing is not null;
     }
 
-    private void InstallButton_Click(object sender, RoutedEventArgs e)
+    private void RemoteControlCheckBox_Toggled(object sender, RoutedEventArgs e)
+    {
+        RemoteControlPanel.Visibility = RemoteControlCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void InstallButton_Click(object sender, RoutedEventArgs e)
     {
         var machineLabel = MachineLabelBox.Text.Trim();
         var apiKey = ApiKeyBox.Text.Trim();
         var collectorUrl = CollectorUrlBox.Text.Trim();
+        var remoteControlEnabled = RemoteControlCheckBox.IsChecked == true;
+        var relayHost = RelayHostBox.Text.Trim();
+        var relayKey = RelayKeyBox.Text.Trim();
 
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(collectorUrl))
         {
@@ -33,13 +45,31 @@ public partial class SetupWindow : Window
             return;
         }
 
+        if (!Uri.TryCreate(collectorUrl, UriKind.Absolute, out _))
+        {
+            ShowStatus("Collector URL isn't valid. It needs to start with http:// or https:// and include the port, e.g. http://192.168.1.10:5000.", isError: true);
+            return;
+        }
+
+        if (remoteControlEnabled && (string.IsNullOrWhiteSpace(relayHost) || string.IsNullOrWhiteSpace(relayKey)))
+        {
+            ShowStatus("Please fill in the relay server and relay key (from this machine's Add Machine page on the dashboard), or uncheck \"Enable remote control\".", isError: true);
+            return;
+        }
+
+        InstallButton.IsEnabled = false;
+        var lastStep = "";
+
         try
         {
             AgentConfigStore.Save(new AgentConfig
             {
                 MachineLabel = machineLabel,
                 ApiKey = apiKey,
-                CollectorUrl = collectorUrl
+                CollectorUrl = collectorUrl,
+                RemoteControlEnabled = remoteControlEnabled,
+                RemoteControlRelayHost = remoteControlEnabled ? relayHost : null,
+                RemoteControlRelayKey = remoteControlEnabled ? relayKey : null
             });
 
             var exePath = Environment.ProcessPath
@@ -47,14 +77,37 @@ public partial class SetupWindow : Window
 
             RegisterScheduledTask(exePath);
 
+            var remoteControlNote = "";
+            if (remoteControlEnabled)
+            {
+                ShowStatus("Setting up remote control (this can take a minute)...", isError: false);
+                var (password, _) = await RustDeskInstaller.InstallAsync(relayHost, relayKey,
+                    onProgress: step =>
+                    {
+                        lastStep = step;
+                        ShowStatus($"Setting up remote control: {step}", isError: false);
+                    });
+                remoteControlNote =
+                    $" Remote control is set up. Its password is: {password}\n\nCopy this now — it will not be shown again. " +
+                    "If it's lost, uninstall and reinstall remote control to generate a new one.";
+            }
+
             TestNowButton.IsEnabled = true;
             ShowStatus(
-                "Installed. Runs daily at 9:00 AM as SYSTEM. Click \"Test Now\" to verify it reaches the dashboard.",
+                $"Installed. Runs daily at 9:00 AM as SYSTEM. Click \"Test Now\" to verify it reaches the dashboard.{remoteControlNote}",
                 isError: false);
         }
         catch (Exception ex)
         {
-            ShowStatus($"Install failed: {ex.Message}", isError: true);
+            // Name the step that was in flight — errors surfaced without it (e.g. a bare "Expected
+            // file was never created: ...") left no way to tell where in the sequence things died,
+            // since the progress text is overwritten by the error itself.
+            var during = lastStep.Length > 0 ? $" (during: {lastStep.TrimEnd('.')})" : "";
+            ShowStatus($"Install failed{during}: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            InstallButton.IsEnabled = true;
         }
     }
 
@@ -85,7 +138,7 @@ public partial class SetupWindow : Window
             throw new InvalidOperationException($"schtasks.exe failed ({process.ExitCode}): {error}");
     }
 
-    private void UninstallButton_Click(object sender, RoutedEventArgs e)
+    private async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         var result = MessageBox.Show(
             "This removes the daily scheduled scan and this machine's local configuration. " +
@@ -99,7 +152,16 @@ public partial class SetupWindow : Window
 
         try
         {
+            var existing = AgentConfigStore.Load();
+
             UnregisterScheduledTask();
+
+            if (existing?.RemoteControlEnabled == true)
+            {
+                ShowStatus("Removing remote control...", isError: false);
+                await RustDeskInstaller.UninstallAsync();
+            }
+
             AgentConfigStore.DeleteAll();
 
             ShowStatus(

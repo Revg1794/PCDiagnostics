@@ -6,9 +6,15 @@ obj/
 # Build output — distributed via GitHub Releases instead of committed here.
 publish/
 
-# Pre-built binaries served from the live Downloads page to this company's own clients — not
-# source, and includes a tool (NetDiag) with no source in this repo at all.
+# Leftover pre-built binaries from the removed in-dashboard Downloads page — not source, and
+# includes a tool (NetDiag) with no source in this repo at all. Safe to delete entirely once the
+# live deployment's own copy is cleaned up too.
 src/PCDiagnostics.Server/DownloadableTools/
+
+# RustDesk binaries — third-party, fetched by scripts/download-rustdesk.ps1, not committed. See
+# THIRD-PARTY-LICENSES/RustDesk-SOURCE.md for exactly which release these are.
+src/PCDiagnostics.Server/RustDesk/
+src/PCDiagnostics.Agent/RustDesk/
 
 # SQLite databases (local dev/test runs, and the Windows Standalone Data/ folder).
 *.db

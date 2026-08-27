@@ -23,7 +23,7 @@
             <TextBox x:Name="PortBox" Padding="6,4" Margin="0,2,0,12" Text="5000"/>
 
             <TextBlock Text="Admin email" FontWeight="SemiBold"/>
-            <TextBlock Text="This is your login username. It doesn't need to be a real, working address."
+            <TextBlock Text="This is your login username. It needs to look like an email address (e.g. admin@thisserver.local), but it doesn't need to be real or working."
                        Foreground="#777777" FontSize="11" Margin="0,0,0,2" TextWrapping="Wrap"/>
             <TextBox x:Name="AdminEmailBox" Padding="6,4" Margin="0,2,0,12"/>
 
@@ -31,6 +31,10 @@
             <PasswordBox x:Name="AdminPasswordBox" Padding="6,4" Margin="0,2,0,8"/>
             <TextBlock Text="Confirm password" Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
             <PasswordBox x:Name="ConfirmPasswordBox" Padding="6,4" Margin="0,2,0,12"/>
+
+            <CheckBox x:Name="RemoteControlCheckBox" Content="Enable remote control" Margin="0,0,0,2"/>
+            <TextBlock Text="Self-hosts a RustDesk relay on this machine so staff can remote-control enrolled machines from the dashboard. Opens 5 additional firewall ports."
+                       Foreground="#777777" FontSize="11" Margin="0,0,0,12" TextWrapping="Wrap"/>
         </StackPanel>
 
         <StackPanel x:Name="RelayPanel" Visibility="Collapsed">

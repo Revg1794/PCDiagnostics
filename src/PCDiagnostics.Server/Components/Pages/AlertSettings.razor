@@ -1,0 +1,88 @@
+@page "/settings/alerts"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject AlertSettingsProvider AlertSettingsProvider
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Alert Settings</PageTitle>
+
+<div class="page">
+    <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+    <div class="card">
+        <div class="card-header"><h2>Alert Settings</h2></div>
+
+        @if (saved)
+        {
+            <p class="empty-state">Saved.</p>
+        }
+
+        <EditForm Model="Input" OnValidSubmit="Save" FormName="alert-settings">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <label for="webhookUrl">Webhook URL <span class="empty-state">(optional)</span></label>
+            <InputText id="webhookUrl" @bind-Value="Input.WebhookUrl" />
+            <p class="empty-state">
+                A Discord or Slack incoming webhook URL. Leave blank to disable alerting, or to fall
+                back to this server's own configuration if it has one set.
+            </p>
+
+            <label for="staleAfterHours">Alert after this many hours offline</label>
+            <InputNumber id="staleAfterHours" @bind-Value="Input.StaleAfterHours" />
+
+            <button type="submit">Save</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private bool saved;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Only pre-fill on the initial GET — on a form POST, Input already holds the submitted
+        // values and overwriting them here would discard whatever was just typed in.
+        //
+        // Pre-fill from AlertSettingsProvider (the effective value: DB row if present, else the
+        // appsettings/env fallback) rather than querying the DB row directly — otherwise a fresh
+        // instance with no DB row yet would show the hardcoded default (48, blank) instead of
+        // whatever's actually in effect, and clicking Save unchanged would silently overwrite a
+        // working env-configured value with that default.
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            (Input.WebhookUrl, Input.StaleAfterHours) = await AlertSettingsProvider.GetAsync();
+        }
+    }
+
+    private async Task Save()
+    {
+        var row = await Db.AlertSettings.FirstOrDefaultAsync();
+        if (row is null)
+        {
+            row = new Data.AlertSettings();
+            Db.AlertSettings.Add(row);
+        }
+
+        row.WebhookUrl = string.IsNullOrWhiteSpace(Input.WebhookUrl) ? null : Input.WebhookUrl.Trim();
+        row.StaleAfterHours = Input.StaleAfterHours;
+
+        await Db.SaveChangesAsync();
+        saved = true;
+    }
+
+    private sealed class InputModel
+    {
+        [StringLength(500)]
+        public string? WebhookUrl { get; set; }
+
+        [Range(1, 8760)]
+        public int StaleAfterHours { get; set; } = 48;
+    }
+}

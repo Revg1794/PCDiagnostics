@@ -103,7 +103,7 @@
         public string? ContactPhone { get; set; }
 
         [StringLength(200)]
-        [EmailAddress]
+        [OptionalEmailAddress]
         public string? ContactEmail { get; set; }
 
         [StringLength(300)]

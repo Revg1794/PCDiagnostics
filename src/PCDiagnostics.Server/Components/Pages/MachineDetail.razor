@@ -19,6 +19,23 @@
             <a class="btn btn-secondary" href="@($"/machines/{Id}/delete")">Delete machine</a>
         </div>
 
+        @if (machine.RustDeskId is not null)
+        {
+            <div class="card">
+                <div class="card-header"><h2>Remote control</h2></div>
+                <p>
+                    ID: <code>@machine.RustDeskId</code> &mdash; opens in your own locally-installed RustDesk
+                    client, which will prompt for this machine's remote-control password (set once, shown
+                    only at the time remote control was enabled on the Agent).
+                </p>
+                @* connection/new, not a bare rustdesk://<id>: the bare form only works when RustDesk
+                   isn't already running — an open main window swallows it silently (dead click).
+                   Confirmed by direct testing of both forms against cold, warm-idle, and
+                   session-open states; connection/new behaves correctly in all three. *@
+                <a class="btn" href="@($"rustdesk://connection/new/{machine.RustDeskId}")">Connect</a>
+            </div>
+        }
+
         <div class="card">
             <div class="card-header"><h2>Scan history</h2></div>
 
@@ -114,11 +131,83 @@
                                             <div class="empty-state">@result.Recommendation</div>
                                         }
                                     </td>
+                                    <td style="width: 8em">
+                                        @if (KnownFixes.TryGetValue((result.Category, result.Name), out var actionType))
+                                        {
+                                            @if (pendingActionTypes.Contains(actionType))
+                                            {
+                                                <span class="badge badge-warning">Fix pending</span>
+                                            }
+                                            else
+                                            {
+                                                <EditForm Model="EmptyFixModel" OnValidSubmit="() => RequestFix(actionType)" FormName="@($"fix-{result.Category}-{result.Name}")">
+                                                    <button type="submit" class="btn btn-secondary">Fix this</button>
+                                                </EditForm>
+                                            }
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 }
+            </div>
+        }
+
+        <div class="card">
+            <div class="card-header"><h2>API key</h2></div>
+            @if (regeneratedApiKey is null)
+            {
+                <p class="empty-state">
+                    The key itself is never stored &mdash; only a hash &mdash; so it can't be shown here. If
+                    it's lost, regenerate it. The current key stops working immediately, so the Fleet Agent
+                    on this machine must then be re-run with the new key (open Fleet Agent Setup there,
+                    paste the new key, click Install).
+                </p>
+                <EditForm Model="EmptyFixModel" OnValidSubmit="RegenerateApiKey" FormName="regenerate-api-key">
+                    <button type="submit" class="btn btn-secondary">Regenerate API key</button>
+                </EditForm>
+            }
+            else
+            {
+                <div class="key-callout">
+                    <strong>Copy this new API key now &mdash; it will not be shown again.</strong>
+                    <code>@regeneratedApiKey</code>
+                </div>
+                <p class="empty-state">
+                    The old key has stopped working. Re-run Fleet Agent Setup on this machine with the new
+                    key, or its scans will fail from now on.
+                </p>
+            }
+        </div>
+
+        @if (remediations.Count > 0)
+        {
+            <div class="card">
+                <div class="card-header"><h2>Remediation history</h2></div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Requested</th>
+                            <th>Action</th>
+                            <th>Status</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var remediation in remediations)
+                        {
+                            <tr>
+                                <td>@remediation.RequestedAt.ToLocalTime().ToString("g")</td>
+                                <td>@ActionDisplayName(remediation.ActionType)</td>
+                                <td>
+                                    <span class="badge @RemediationBadgeClass(remediation.Status)">@remediation.Status</span>
+                                </td>
+                                <td>@remediation.ResultMessage</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
         }
     }
@@ -130,7 +219,21 @@
     private Machine? machine;
     private List<ScanRecord> scans = [];
     private List<AlertEvent> alerts = [];
+    private List<RemediationAction> remediations = [];
+    private HashSet<RemediationActionType> pendingActionTypes = [];
     private ScanReport? latestReport;
+    private string? regeneratedApiKey;
+
+    // Not [SupplyParameterFromForm] and holds no real data — same EmptyModel-style pattern already
+    // used by DeleteClient.razor, deliberately avoiding the null-model crash that pattern was
+    // introduced to fix earlier. Shared across every "Fix this" form on the page since none of them
+    // have any state of their own.
+    private readonly EmptyFixInputModel EmptyFixModel = new();
+
+    private static readonly Dictionary<(string Category, string Name), RemediationActionType> KnownFixes = new()
+    {
+        [("Print Spooler", "Spooler Service")] = RemediationActionType.RestartPrintSpooler
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -154,6 +257,8 @@
             .Take(10)
             .ToList();
 
+        await LoadRemediationsAsync();
+
         var latest = scans.FirstOrDefault();
         if (latest is not null)
         {
@@ -167,6 +272,68 @@
             }
         }
     }
+
+    private async Task LoadRemediationsAsync()
+    {
+        remediations = (await Db.RemediationActions
+            .AsNoTracking()
+            .Where(r => r.MachineId == Id)
+            .ToListAsync())
+            .OrderByDescending(r => r.RequestedAt)
+            .Take(10)
+            .ToList();
+
+        pendingActionTypes = remediations
+            .Where(r => r.Status == RemediationStatus.Pending)
+            .Select(r => r.ActionType)
+            .ToHashSet();
+    }
+
+    private async Task RegenerateApiKey()
+    {
+        // `machine` was loaded AsNoTracking for display, so fetch a tracked copy to update. The
+        // plaintext lives only in this one render's field — same show-once posture as AddMachine.
+        var tracked = await Db.Machines.FindAsync(Id);
+        if (tracked is null) return;
+
+        var (plaintextKey, hash) = ApiKey.Generate();
+        tracked.ApiKeyHash = hash;
+        await Db.SaveChangesAsync();
+
+        regeneratedApiKey = plaintextKey;
+    }
+
+    private async Task RequestFix(RemediationActionType actionType)
+    {
+        Db.RemediationActions.Add(new RemediationAction
+        {
+            MachineId = Id,
+            ActionType = actionType,
+            Status = RemediationStatus.Pending,
+            RequestedAt = DateTimeOffset.UtcNow
+        });
+        await Db.SaveChangesAsync();
+
+        // Re-query rather than patch the in-memory lists by hand — OnInitializedAsync already ran
+        // (and populated the stale pre-fix state) before this handler fires, so this is the
+        // simplest way to make the "Fix pending" badge and history table reflect what was just done.
+        await LoadRemediationsAsync();
+    }
+
+    private static string ActionDisplayName(RemediationActionType actionType) => actionType switch
+    {
+        RemediationActionType.RestartPrintSpooler => "Restart Print Spooler",
+        _ => actionType.ToString()
+    };
+
+    private static string RemediationBadgeClass(RemediationStatus status) => status switch
+    {
+        RemediationStatus.Completed => "badge-ok",
+        RemediationStatus.Failed => "badge-critical",
+        _ => "badge-warning"
+    };
+
+    private sealed class EmptyFixInputModel { }
 
     private static readonly JsonSerializerOptions jsonOptions = new()
     {

@@ -13,11 +13,11 @@ namespace PCDiagnostics.Server.Services;
 /// capability (?wait=true returns the message id; PATCH .../messages/{id} edits it). Slack's
 /// plain incoming webhooks have no equivalent, so EditAsync degrades to a logged no-op there.
 /// </summary>
-public sealed class WebhookAlertNotifier(HttpClient http, IConfiguration config, ILogger<WebhookAlertNotifier> logger) : IAlertNotifier
+public sealed class WebhookAlertNotifier(HttpClient http, AlertSettingsProvider settingsProvider, ILogger<WebhookAlertNotifier> logger) : IAlertNotifier
 {
     public async Task<string?> NotifyAsync(string message, CancellationToken cancellationToken = default)
     {
-        var webhookUrl = config["Alerts:WebhookUrl"];
+        var (webhookUrl, _) = await settingsProvider.GetAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(webhookUrl))
         {
             logger.LogInformation("Alerts:WebhookUrl not configured, skipping notification: {Message}", message);
@@ -51,7 +51,7 @@ public sealed class WebhookAlertNotifier(HttpClient http, IConfiguration config,
 
     public async Task EditAsync(string providerMessageId, string newMessage, CancellationToken cancellationToken = default)
     {
-        var webhookUrl = config["Alerts:WebhookUrl"];
+        var (webhookUrl, _) = await settingsProvider.GetAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(webhookUrl))
             return;
 

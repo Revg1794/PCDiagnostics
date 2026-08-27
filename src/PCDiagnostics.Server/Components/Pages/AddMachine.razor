@@ -48,8 +48,8 @@
                 </p>
 
                 <p>
-                    <a href="/downloads">Download the Fleet Agent</a> onto the target machine, unzip it, then run
-                    as Administrator from inside the unzipped folder:
+                    Get the Fleet Agent onto the target machine, unzip it, then run as Administrator from inside
+                    the unzipped folder:
                 </p>
                 <div class="key-callout">
                     <code>.\install-agent.ps1 -ApiKey "@createdApiKey" -CollectorUrl "@collectorUrl" -AgentExePath ".\PCDiagnostics.Agent.exe"</code>
@@ -59,6 +59,18 @@
                     <code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force</code> first, then re-run
                     the command above in the same window.
                 </p>
+
+                @if (remoteControlEnabled && rustDeskPublicKey is not null)
+                {
+                    <p>
+                        This server has remote control enabled. To set it up on this machine too, enter these in
+                        the Agent's setup wizard when enabling remote control:
+                    </p>
+                    <div class="key-callout">
+                        <strong>Relay server:</strong> <code>@relayHost</code><br />
+                        <strong>Relay key:</strong> <code>@rustDeskPublicKey</code>
+                    </div>
+                }
 
                 <a class="btn" href="/">Back to Clients</a>
             </div>
@@ -76,11 +88,21 @@
     private string? createdApiKey;
     private string? createdMachineLabel;
     private string collectorUrl = "";
+    private bool remoteControlEnabled;
+    private string relayHost = "";
+    private string? rustDeskPublicKey;
 
     protected override async Task OnInitializedAsync()
     {
         client = await Db.Clients.FindAsync(ClientId);
         collectorUrl = Config["Fleet:CollectorUrl"] ?? "http://localhost:5285";
+
+        // These flow in from ServerConfigStore's server-config.json via the same IConfiguration
+        // surface BuildStandaloneApp layers it into (see ServerConfig.cs) — absent/false on Linux
+        // and on any Windows instance that didn't enable remote control, no #if WINDOWS needed here.
+        remoteControlEnabled = Config.GetValue("EnableRemoteControl", false);
+        rustDeskPublicKey = Config["RustDeskPublicKey"];
+        relayHost = Uri.TryCreate(collectorUrl, UriKind.Absolute, out var uri) ? uri.Host : collectorUrl;
     }
 
     private async Task Save()

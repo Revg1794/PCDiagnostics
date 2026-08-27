@@ -183,6 +183,23 @@ namespace PCDiagnostics.Server.Migrations
                     b.ToTable("AlertEvents");
                 });
 
+            modelBuilder.Entity("PCDiagnostics.Server.Data.AlertSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("StaleAfterHours")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("WebhookUrl")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AlertSettings");
+                });
+
             modelBuilder.Entity("PCDiagnostics.Server.Data.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -303,6 +320,9 @@ namespace PCDiagnostics.Server.Migrations
                     b.Property<DateTimeOffset?>("LastSeenAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RustDeskId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("StaleAlertSentAt")
                         .HasColumnType("TEXT");
 
@@ -314,6 +334,40 @@ namespace PCDiagnostics.Server.Migrations
                     b.HasIndex("ClientId");
 
                     b.ToTable("Machines");
+                });
+
+            modelBuilder.Entity("PCDiagnostics.Server.Data.RemediationAction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ActionType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResultMessage")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MachineId", "Status");
+
+                    b.ToTable("RemediationActions");
                 });
 
             modelBuilder.Entity("PCDiagnostics.Server.Data.ScanRecord", b =>
@@ -425,6 +479,17 @@ namespace PCDiagnostics.Server.Migrations
                         .IsRequired();
 
                     b.Navigation("Client");
+                });
+
+            modelBuilder.Entity("PCDiagnostics.Server.Data.RemediationAction", b =>
+                {
+                    b.HasOne("PCDiagnostics.Server.Data.Machine", "Machine")
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Machine");
                 });
 
             modelBuilder.Entity("PCDiagnostics.Server.Data.ScanRecord", b =>

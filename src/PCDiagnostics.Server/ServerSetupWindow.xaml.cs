@@ -1,4 +1,5 @@
 #if WINDOWS
+using System.ComponentModel.DataAnnotations;
 using System.Windows;
 using System.Windows.Media;
 
@@ -37,9 +38,15 @@ public partial class ServerSetupWindow : Window
                     return;
                 }
 
-                if (string.IsNullOrWhiteSpace(AdminEmailBox.Text))
+                // Uses the exact same [EmailAddress] validator the dashboard's own Login page runs
+                // (Components/Account/Pages/Login.razor) — without this, a plain non-email string
+                // like "admin" seeds into the database fine (Identity's CreateAsync doesn't enforce
+                // email shape), but then can never pass the login form's own validation, locking the
+                // account out permanently. Confirmed directly: this exact scenario happened before
+                // this check existed.
+                if (string.IsNullOrWhiteSpace(AdminEmailBox.Text) || !new EmailAddressAttribute().IsValid(AdminEmailBox.Text.Trim()))
                 {
-                    ShowStatus("Please enter an admin email (this is your login username).", isError: true);
+                    ShowStatus("Please enter an admin email that looks like an email address (e.g. admin@thisserver.local) — it doesn't need to be real or working, but it does need to be in that shape, since the login page validates it as one.", isError: true);
                     InstallButton.IsEnabled = true;
                     return;
                 }
@@ -60,6 +67,7 @@ public partial class ServerSetupWindow : Window
 
                 config.Mode = ServerMode.Standalone;
                 config.Port = port;
+                config.EnableRemoteControl = RemoteControlCheckBox.IsChecked == true;
             }
             else
             {
@@ -100,21 +108,35 @@ public partial class ServerSetupWindow : Window
                 accountAlreadyExisted = seedResult.AccountAlreadyExisted;
             }
 
+            ShowStatus("Opening the firewall port...", isError: false);
+            await FirewallRule.EnsureOpenAsync(config.Port);
+
             ShowStatus("Registering the Windows Service...", isError: false);
             var exePath = Environment.ProcessPath
                 ?? throw new InvalidOperationException("Could not determine this program's own exe path.");
             await ServiceRegistration.RegisterAndStartAsync(exePath);
+
+            if (config.EnableRemoteControl)
+            {
+                ShowStatus("Setting up remote control (this can take a few seconds)...", isError: false);
+                await FirewallRule.EnsureRustDeskOpenAsync();
+                config.RustDeskPublicKey = await RustDeskServiceRegistration.RegisterAndStartAsync();
+                // Port/Mode were already known at the first Save — this adds the key once it exists.
+                ServerConfigStore.Save(config);
+            }
+
+            var remoteControlNote = config.EnableRemoteControl ? " Remote control is set up and ready." : "";
 
             if (config.Mode == ServerMode.Standalone && accountAlreadyExisted)
             {
                 // A DB from a previous install already had an admin account — SeedAdminAsync never
                 // overwrites an existing account's email/password, so what was just typed above
                 // wasn't actually applied. Say so instead of claiming credentials that aren't real.
-                ShowStatus($"Installed and running. Log in at http://localhost:{config.Port} with your existing admin account — the email/password you just entered weren't applied, since an account already existed.", isError: false);
+                ShowStatus($"Installed and running. Log in at http://localhost:{config.Port} with your existing admin account — the email/password you just entered weren't applied, since an account already existed.{remoteControlNote}", isError: false);
             }
             else if (config.Mode == ServerMode.Standalone)
             {
-                ShowStatus($"Installed and running. Log in at http://localhost:{config.Port} with the email and password you just set.", isError: false);
+                ShowStatus($"Installed and running. Log in at http://localhost:{config.Port} with the email and password you just set.{remoteControlNote}", isError: false);
             }
             else
             {

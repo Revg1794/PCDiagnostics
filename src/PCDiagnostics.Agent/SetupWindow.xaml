@@ -19,7 +19,22 @@
         <TextBox x:Name="ApiKeyBox" Padding="6,4" Margin="0,2,0,12"/>
 
         <TextBlock Text="Collector URL" FontWeight="SemiBold"/>
+        <TextBlock Text="Include the http:// and the port number, e.g. http://192.168.1.10:5000."
+                   Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
         <TextBox x:Name="CollectorUrlBox" Padding="6,4" Margin="0,2,0,16"/>
+
+        <CheckBox x:Name="RemoteControlCheckBox" Content="Enable remote control" Margin="0,0,0,2"
+                  Checked="RemoteControlCheckBox_Toggled" Unchecked="RemoteControlCheckBox_Toggled"/>
+        <TextBlock Text="Installs RustDesk so staff can remote-control this machine from the dashboard. Get the relay server and key from this machine's Add Machine page on the dashboard."
+                   Foreground="#777777" FontSize="11" Margin="0,0,0,8" TextWrapping="Wrap"/>
+        <StackPanel x:Name="RemoteControlPanel" Visibility="Collapsed">
+            <TextBlock Text="Relay server" FontWeight="SemiBold"/>
+            <TextBlock Text="Just the IP address or hostname, e.g. 192.168.1.10 — no port, no http://."
+                       Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
+            <TextBox x:Name="RelayHostBox" Padding="6,4" Margin="0,2,0,8"/>
+            <TextBlock Text="Relay key" FontWeight="SemiBold"/>
+            <TextBox x:Name="RelayKeyBox" Padding="6,4" Margin="0,2,0,16"/>
+        </StackPanel>
 
         <Grid>
             <Button x:Name="UninstallButton" Content="Uninstall" Padding="12,6" HorizontalAlignment="Left"
@@ -34,7 +49,10 @@
 
         <Border Background="#F4F5F7" CornerRadius="6" Padding="12" Margin="0,16,0,0"
                 x:Name="StatusPanel" Visibility="Collapsed">
-            <TextBlock x:Name="StatusText" TextWrapping="Wrap"/>
+            <!-- Read-only TextBox, not TextBlock: TextBlock text can't be selected/copied, which
+                 made the one-time RustDesk password shown here impossible to copy out. -->
+            <TextBox x:Name="StatusText" TextWrapping="Wrap" IsReadOnly="True"
+                     BorderThickness="0" Background="Transparent" IsTabStop="False"/>
         </Border>
     </StackPanel>
 </Window>

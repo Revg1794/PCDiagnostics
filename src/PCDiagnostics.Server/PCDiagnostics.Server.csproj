@@ -15,6 +15,14 @@
     <None Update="Data\app.db" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
+  <!-- Bundled hbbs.exe/hbbr.exe/nssm.exe for remote control — fetched by
+       scripts/download-rustdesk.ps1, not committed to source control (see .gitignore). Windows-only:
+       the Linux/systemd deployment doesn't use remote control. Wildcard-matches zero files (and
+       builds fine without them) if the download script hasn't been run yet. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <None Include="RustDesk\**" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="8.0.29" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.29" />

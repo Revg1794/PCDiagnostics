@@ -41,8 +41,23 @@ public static class Program
             wpfApp.Run(config is null ? new ServerSetupWindow() : new ServerStatusWindow(config));
             return 0;
         }
-#endif
+
+        // A WinExe-subsystem app has no reliable console to print to here, whether launched by SCM
+        // or run directly as .exe from a terminal (unlike `dotnet the.dll`, which always has one) —
+        // log any startup failure to a file so it's discoverable either way, then rethrow so SCM
+        // still correctly sees the start as failed rather than silently "succeeding".
+        try
+        {
+            RunHost(args);
+        }
+        catch (Exception ex)
+        {
+            ServerLog.Write($"Startup failed: {ex}");
+            throw;
+        }
+#else
         RunHost(args);
+#endif
         return 0;
     }
 
@@ -50,6 +65,7 @@ public static class Program
     {
         var mode = ServerMode.Standalone;
         var relayUpstreamUrl = "";
+        var port = 5000;
 
 #if WINDOWS
         var windowsConfig = ServerConfigStore.Load();
@@ -57,22 +73,29 @@ public static class Program
         {
             mode = windowsConfig.Mode;
             relayUpstreamUrl = windowsConfig.RelayUpstreamUrl ?? "";
+            port = windowsConfig.Port;
         }
 #endif
 
         if (mode == ServerMode.Relay)
-            RunRelay(args, relayUpstreamUrl);
+            RunRelay(args, relayUpstreamUrl, port);
         else
             RunStandalone(args);
     }
 
     // Relay mode: a dumb transparent proxy, no Identity/EF/Blazor/alerting at all — see
     // RelayEndpoints for why that's deliberate, not a shortcut.
-    private static void RunRelay(string[] args, string upstreamUrl)
+    private static void RunRelay(string[] args, string upstreamUrl, int port)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.Host.UseWindowsService();
         builder.Services.AddHttpClient();
+
+#if WINDOWS
+        // Without this, Kestrel falls back to its bare default (loopback-only) — meaning no Agent
+        // on the LAN could ever reach it, defeating the entire point of Relay mode.
+        builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+#endif
 
         var app = builder.Build();
         app.MapRelayEndpoints(upstreamUrl);
@@ -102,7 +125,14 @@ public static class Program
         // The wizard writes Mode/Port/RelayUpstreamUrl here instead of systemd environment
         // variables. optional: true means a plain `dotnet PCDiagnostics.Server.dll` with no wizard
         // run yet (e.g. local dev) still falls back to appsettings.json untouched.
-        builder.Configuration.AddJsonFile(ServerConfigStore.FilePath, optional: true);
+        //
+        // reloadOnChange: true is required, not cosmetic — RustDeskPublicKey gets written to this
+        // same file *after* this Windows Service process has already started and loaded it (the
+        // wizard registers/starts the service first, then generates the RustDesk key and saves it
+        // here). Without live reload, Config["RustDeskPublicKey"] stays permanently blank for the
+        // life of the process — confirmed directly: AddMachine.razor showed an empty relay key even
+        // though server-config.json on disk had it.
+        builder.Configuration.AddJsonFile(ServerConfigStore.FilePath, optional: true, reloadOnChange: true);
         var port = builder.Configuration.GetValue("Port", 5000);
         builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 #endif
@@ -152,6 +182,7 @@ public static class Program
 
         builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
+        builder.Services.AddScoped<AlertSettingsProvider>();
         builder.Services.AddHttpClient<IAlertNotifier, WebhookAlertNotifier>();
         builder.Services.AddHostedService<StaleMachineMonitor>();
 
@@ -181,7 +212,7 @@ public static class Program
         app.MapAdditionalIdentityEndpoints();
 
         app.MapScanEndpoints();
-        app.MapDownloadEndpoints();
+        app.MapRemediationEndpoints();
 
         return app;
     }
@@ -216,10 +247,20 @@ public static class Program
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
 
+        // Check "does any admin already exist" *before* resolving an email — the wizard's own seed
+        // call is the only place that ever has one (it's never persisted to server-config.json), so
+        // every later start (the real service, --console, a reboot, systemd) calls this with no
+        // override at all. Resolving the email first meant every one of those calls threw before it
+        // could ever reach "an account already exists, nothing to do" — which is exactly what
+        // crashed the service on every start attempt (SC error 1053: it never got the chance to
+        // report itself running). This also fixes a second latent bug: an email-first lookup during
+        // Reconfigure would have silently created a second admin account for a different-typed email
+        // instead of correctly recognizing the instance was already set up.
+        if (await userManager.Users.AnyAsync())
+            return new SeedResult(true, overrideEmail ?? "", null, true, null);
+
         var adminEmail = overrideEmail ?? config["Admin:Email"]
             ?? throw new InvalidOperationException("No admin email configured. Set Admin:Email (user-secrets or environment variable) before starting, or run setup through the Windows wizard.");
-        if (await userManager.FindByEmailAsync(adminEmail) is not null)
-            return new SeedResult(true, adminEmail, null, true, null);
 
         var password = overridePassword ?? config["Admin:Password"];
         var generated = string.IsNullOrEmpty(password);

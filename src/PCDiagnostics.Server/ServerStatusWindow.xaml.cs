@@ -16,7 +16,7 @@ public partial class ServerStatusWindow : Window
         _config = config;
 
         ModeText.Text = config.Mode == ServerMode.Standalone
-            ? $"Standalone — local dashboard on port {config.Port}"
+            ? $"Standalone — local dashboard on port {config.Port}" + (config.EnableRemoteControl ? ", remote control enabled" : "")
             : $"Relay — forwarding to {config.RelayUpstreamUrl}";
 
         OpenDashboardButton.Visibility = config.Mode == ServerMode.Standalone ? Visibility.Visible : Visibility.Collapsed;
@@ -67,6 +67,14 @@ public partial class ServerStatusWindow : Window
         try
         {
             await ServiceRegistration.UninstallAsync();
+            await FirewallRule.RemoveAsync();
+
+            if (_config.EnableRemoteControl)
+            {
+                await RustDeskServiceRegistration.UninstallAsync();
+                await FirewallRule.RemoveRustDeskAsync();
+            }
+
             ServerConfigStore.Delete();
 
             if (deleteData)

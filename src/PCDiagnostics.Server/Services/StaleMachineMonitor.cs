@@ -31,8 +31,9 @@ public sealed class StaleMachineMonitor(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var notifier = scope.ServiceProvider.GetRequiredService<IAlertNotifier>();
+        var settingsProvider = scope.ServiceProvider.GetRequiredService<AlertSettingsProvider>();
 
-        var staleAfterHours = config.GetValue("Alerts:StaleAfterHours", 48);
+        var (_, staleAfterHours) = await settingsProvider.GetAsync(ct);
         var cutoff = DateTimeOffset.UtcNow.AddHours(-staleAfterHours);
 
         var machines = await db.Machines.Include(m => m.Client).ToListAsync(ct);
