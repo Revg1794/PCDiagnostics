@@ -25,6 +25,12 @@ public static class RelayEndpoints
 
         app.MapPost("/api/machines/pending-actions/{id:int}/result", (int id, HttpRequest request, IHttpClientFactory factory) =>
             ForwardAsync(request, factory, HttpMethod.Post, $"{baseUrl}/api/machines/pending-actions/{id}/result"));
+
+        app.MapGet("/api/probe/devices", (HttpRequest request, IHttpClientFactory factory) =>
+            ForwardAsync(request, factory, HttpMethod.Get, $"{baseUrl}/api/probe/devices"));
+
+        app.MapPost("/api/probe/results", (HttpRequest request, IHttpClientFactory factory) =>
+            ForwardAsync(request, factory, HttpMethod.Post, $"{baseUrl}/api/probe/results"));
     }
 
     private static async Task<IResult> ForwardAsync(HttpRequest request, IHttpClientFactory httpClientFactory, HttpMethod method, string target)
