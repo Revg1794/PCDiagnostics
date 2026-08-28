@@ -44,6 +44,10 @@
                        Foreground="#777777" FontSize="11" Margin="0,0,0,16" TextWrapping="Wrap"/>
         </StackPanel>
 
+        <CheckBox x:Name="ProbeCheckBox" Content="Act as network probe for this site" Margin="0,0,0,2"/>
+        <TextBlock Text="Checks this client's network devices — added on the dashboard — every 5 minutes and reports up/down status. Enable on one always-on machine per site."
+                   Foreground="#777777" FontSize="11" Margin="0,0,0,16" TextWrapping="Wrap"/>
+
         <Grid>
             <Button x:Name="UninstallButton" Content="Uninstall" Padding="12,6" HorizontalAlignment="Left"
                     Click="UninstallButton_Click" IsEnabled="False"/>

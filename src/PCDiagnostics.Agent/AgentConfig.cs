@@ -18,4 +18,9 @@ public sealed class AgentConfig
     // When true, incoming connections show an Accept popup on this machine instead of using a
     // saved password (RustDesk's click approve-mode) — no unattended access at all.
     public bool RemoteControlRequireApproval { get; set; }
+
+    // When true, this machine runs the 5-minute network probe cycle (--probe) checking the
+    // client's network devices. Enable on one always-on machine per site — multiple probes work
+    // but double the effective check rate, halving the 2-miss alert window.
+    public bool NetworkProbeEnabled { get; set; }
 }

@@ -8,6 +8,7 @@ namespace PCDiagnostics.Agent;
 public partial class SetupWindow : Window
 {
     private const string TaskName = "FullstackITSolutions PCDiagnostics Agent";
+    private const string ProbeTaskName = "FullstackITSolutions PCDiagnostics Probe";
 
     public SetupWindow()
     {
@@ -24,6 +25,8 @@ public partial class SetupWindow : Window
         // Same radio group, so checking one unchecks the other; XAML default is Unattended.
         if (existing?.RemoteControlRequireApproval == true)
             AskFirstRadio.IsChecked = true;
+
+        ProbeCheckBox.IsChecked = existing?.NetworkProbeEnabled == true;
 
         TestNowButton.IsEnabled = existing is not null;
         UninstallButton.IsEnabled = existing is not null;
@@ -44,6 +47,7 @@ public partial class SetupWindow : Window
         var relayHost = RelayHostBox.Text.Trim();
         var relayKey = RelayKeyBox.Text.Trim();
         var requireApproval = AskFirstRadio.IsChecked == true;
+        var probeEnabled = ProbeCheckBox.IsChecked == true;
 
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(collectorUrl))
         {
@@ -76,13 +80,19 @@ public partial class SetupWindow : Window
                 RemoteControlEnabled = remoteControlEnabled,
                 RemoteControlRelayHost = remoteControlEnabled ? relayHost : null,
                 RemoteControlRelayKey = remoteControlEnabled ? relayKey : null,
-                RemoteControlRequireApproval = remoteControlEnabled && requireApproval
+                RemoteControlRequireApproval = remoteControlEnabled && requireApproval,
+                NetworkProbeEnabled = probeEnabled
             });
 
             var exePath = Environment.ProcessPath
                 ?? throw new InvalidOperationException("Could not determine this program's own exe path.");
 
             RegisterScheduledTask(exePath);
+
+            if (probeEnabled)
+                RegisterProbeTask(exePath);
+            else
+                UnregisterProbeTask(); // unchecking + reinstalling actually turns it off
 
             var remoteControlNote = "";
             if (remoteControlEnabled)
@@ -101,8 +111,9 @@ public partial class SetupWindow : Window
             }
 
             TestNowButton.IsEnabled = true;
+            var probeNote = probeEnabled ? " Network probe runs every 5 minutes." : "";
             ShowStatus(
-                $"Installed. Runs daily at 9:00 AM as SYSTEM. Click \"Test Now\" to verify it reaches the dashboard.{remoteControlNote}",
+                $"Installed. Runs daily at 9:00 AM as SYSTEM.{probeNote} Click \"Test Now\" to verify it reaches the dashboard.{remoteControlNote}",
                 isError: false);
         }
         catch (Exception ex)
@@ -124,10 +135,28 @@ public partial class SetupWindow : Window
         // /F overwrites any existing registration, matching install-agent.ps1's
         // Unregister-then-Register pattern. exePath is always absolute (Environment.ProcessPath),
         // which is what fixed the relative-path bug the PowerShell installer had.
-        var arguments =
+        RunSchtasks(
             $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" --scan\" " +
-            "/SC DAILY /ST 09:00 /RU SYSTEM /RL HIGHEST /F";
+            "/SC DAILY /ST 09:00 /RU SYSTEM /RL HIGHEST /F",
+            tolerateMissing: false);
+    }
 
+    private static void RegisterProbeTask(string exePath)
+    {
+        RunSchtasks(
+            $"/Create /TN \"{ProbeTaskName}\" /TR \"\\\"{exePath}\\\" --probe\" " +
+            "/SC MINUTE /MO 5 /RU SYSTEM /RL HIGHEST /F",
+            tolerateMissing: false);
+    }
+
+    private static void UnregisterProbeTask() =>
+        RunSchtasks($"/Delete /TN \"{ProbeTaskName}\" /F", tolerateMissing: true);
+
+    /// <summary>Shared schtasks plumbing. tolerateMissing swallows "cannot find" on delete — an
+    /// already-absent task is the desired end state, matching uninstall-agent.ps1's
+    /// -ErrorAction SilentlyContinue.</summary>
+    private static void RunSchtasks(string arguments, bool tolerateMissing)
+    {
         var psi = new ProcessStartInfo("schtasks.exe", arguments)
         {
             UseShellExecute = false,
@@ -142,15 +171,15 @@ public partial class SetupWindow : Window
         process.WaitForExit();
         var error = stderrTask.GetAwaiter().GetResult();
 
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"schtasks.exe failed ({process.ExitCode}): {error}");
+        if (process.ExitCode != 0 && !(tolerateMissing && error.Contains("cannot find", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"schtasks.exe {arguments.Split(' ')[0]} failed ({process.ExitCode}): {error}");
     }
 
     private async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         var result = MessageBox.Show(
-            "This removes the daily scheduled scan and this machine's local configuration. " +
-            "The machine will stop reporting to the dashboard.\n\nContinue?",
+            "This removes the daily scheduled scan, the network probe if enabled, and this " +
+            "machine's local configuration. The machine will stop reporting to the dashboard.\n\nContinue?",
             "Uninstall", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
         if (result != MessageBoxResult.Yes) return;
@@ -163,6 +192,10 @@ public partial class SetupWindow : Window
             var existing = AgentConfigStore.Load();
 
             UnregisterScheduledTask();
+            // Unconditional, not gated on the config's NetworkProbeEnabled — if the config was
+            // ever lost or hand-edited, a leftover probe task would keep running every 5 minutes
+            // against a machine that's no longer enrolled. Tolerates "cannot find".
+            UnregisterProbeTask();
 
             if (existing?.RemoteControlEnabled == true)
             {
@@ -184,25 +217,8 @@ public partial class SetupWindow : Window
         }
     }
 
-    private static void UnregisterScheduledTask()
-    {
-        var psi = new ProcessStartInfo("schtasks.exe", $"/Delete /TN \"{TaskName}\" /F")
-        {
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
-        using var process = Process.Start(psi)!;
-        var stderrTask = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        var error = stderrTask.GetAwaiter().GetResult();
-
-        // "cannot find" means it was already gone — fine, matches uninstall-agent.ps1's
-        // -ErrorAction SilentlyContinue on Unregister-ScheduledTask.
-        if (process.ExitCode != 0 && !error.Contains("cannot find", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"schtasks.exe /Delete failed ({process.ExitCode}): {error}");
-    }
+    private static void UnregisterScheduledTask() =>
+        RunSchtasks($"/Delete /TN \"{TaskName}\" /F", tolerateMissing: true);
 
     private async void TestNowButton_Click(object sender, RoutedEventArgs e)
     {

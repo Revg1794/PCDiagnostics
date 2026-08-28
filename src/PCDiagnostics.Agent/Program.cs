@@ -19,6 +19,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--probe"))
+            return NetworkProbe.RunAsync().GetAwaiter().GetResult() ? 0 : 1;
+
         if (args.Contains("--scan"))
         {
             var result = RunScanAsync().GetAwaiter().GetResult();
