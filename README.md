@@ -26,6 +26,26 @@ issues without duplicating work with a co-worker.
 - **`android/FleetDashboard`** — a thin WebView wrapper that puts the Server's dashboard in an
   installable Android app, for checking on things from a phone.
 
+### Network device monitoring
+
+Switches, printers, NAS boxes, cameras and UPSes can't run the Agent, so one enrolled PC per site
+can opt in as that site's **network probe** (a checkbox in the Agent's setup wizard). Every 5
+minutes it pings each of that client's devices — plus a TCP connect check when you give the device
+a port, e.g. 9100 for a printer — and reports up/down back to the dashboard.
+
+Devices are added per client on the dashboard (label, IP or hostname, type, optional port). A
+device is only reported down after **two consecutive failed cycles**, so a single dropped ping or a
+quick reboot never raises an alarm; when it does go down you get one alert through the same webhook
+and claim/resolve flow as machine alerts, and one more when it recovers. Alerts can be turned off
+per device (status is still tracked on the dashboard) for things that are expected to go dark, like
+a printer that gets switched off overnight.
+
+Notes: enable the probe on **one** always-on machine per site — a second probe doesn't break
+anything but doubles the check rate, which halves the effective alert delay. The probe task runs as
+SYSTEM, which is what lets it send ICMP; running `--probe` by hand from an ordinary console may fail
+for that reason. If the probe machine itself goes offline, its devices' statuses are shown as
+"Stale" rather than silently staying green.
+
 ## PC Diagnostics (standalone tool)
 
 - **`src/PCDiagnostics.App`** — the original tool this project started as: a WPF desktop app for
