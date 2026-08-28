@@ -1,0 +1,61 @@
+@page "/devices/{Id:int}/delete"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+
+<PageTitle>Delete Network Device</PageTitle>
+
+<div class="page">
+    @if (device is null)
+    {
+        <p class="empty-state">Device not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>Delete "@device.Label"?</h2></div>
+
+            <p>
+                This permanently deletes <strong>@device.Label</strong> (@device.Host) and its
+                @alertCount alert(s). The probe stops checking it on its next cycle. This cannot be undone.
+            </p>
+
+            <EditForm Model="Input" OnValidSubmit="Delete" FormName="delete-device">
+                <button type="submit" class="btn" style="background: var(--critical)">Delete permanently</button>
+                <a class="btn btn-secondary" href="/">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private readonly EmptyModel Input = new();
+
+    private NetworkDevice? device;
+    private int alertCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        device = await Db.NetworkDevices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);
+        if (device is null) return;
+
+        alertCount = await Db.AlertEvents.CountAsync(a => a.NetworkDeviceId == Id);
+    }
+
+    private async Task Delete()
+    {
+        var toDelete = await Db.NetworkDevices.FindAsync(Id);
+        if (toDelete is null) return;
+
+        Db.NetworkDevices.Remove(toDelete);
+        await Db.SaveChangesAsync();
+
+        Nav.NavigateTo("/");
+    }
+
+    private sealed class EmptyModel { }
+}

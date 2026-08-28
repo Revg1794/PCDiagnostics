@@ -9,7 +9,7 @@
     @if (attentionCount > 0)
     {
         <div class="key-callout">
-            <strong>@attentionCount machine(s) need attention</strong> &mdash; offline for over @staleAfterHours hours or reporting critical findings.
+            <strong>@attentionCount machine(s)/device(s) need attention</strong> &mdash; offline, down, or reporting critical findings.
         </div>
     }
 
@@ -35,6 +35,7 @@
                     <h2>@client.Name</h2>
                     <div class="topbar-actions">
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/machines/add")">+ Add Machine</a>
+                        <a class="btn btn-secondary" href="@($"/clients/{client.Id}/devices/add")">+ Add Device</a>
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/edit")">Edit</a>
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/delete")">Delete client</a>
                     </div>
@@ -111,6 +112,66 @@
                         </tbody>
                     </table>
                 }
+
+                @{
+                    var devices = client.Devices.OrderBy(d => d.Label).ToList();
+                }
+
+                @if (devices.Count > 0)
+                {
+                    <h3 style="margin-bottom: 0.25rem">Network devices</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Device</th>
+                                <th>Host</th>
+                                <th>Status</th>
+                                <th>Last seen up</th>
+                                <th>Last change</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var device in devices)
+                            {
+                                <tr>
+                                    <td>
+                                        @device.Label
+                                        <span class="empty-state" style="padding: 0"> — @DeviceTypeDisplay.Name(device.DeviceType)</span>
+                                    </td>
+                                    <td>@device.Host@(device.TcpPort is int port ? $":{port}" : "")</td>
+                                    <td>
+                                        @* "Stale" beats the stored up/down when the probe hasn't reported in
+                                           ~4 cycles — otherwise a dead probe machine leaves devices frozen
+                                           green forever. *@
+                                        @if (device.LastCheckedAt is { } checked_ && checked_ < DateTimeOffset.UtcNow.AddMinutes(-20))
+                                        {
+                                            <span class="badge badge-muted" title="The probe hasn't reported recently — this status may be out of date">Stale</span>
+                                        }
+                                        else if (device.IsUp == true)
+                                        {
+                                            <span class="badge badge-ok">Up</span>
+                                        }
+                                        else if (device.IsUp == false)
+                                        {
+                                            <span class="badge badge-critical">Down</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-muted">No data</span>
+                                        }
+                                    </td>
+                                    <td>@(device.LastSeenUpAt is { } seenUp ? seenUp.ToLocalTime().ToString("g") : "Never")</td>
+                                    <td>@(device.LastStateChangeAt is { } changed ? changed.ToLocalTime().ToString("g") : "—")</td>
+                                    <td style="text-align: right">
+                                        <a class="btn btn-secondary" href="@($"/devices/{device.Id}/edit")">Edit</a>
+                                        <a class="btn btn-secondary" href="@($"/devices/{device.Id}/delete")">Delete</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
             </div>
         }
     }
@@ -128,6 +189,7 @@
 
         clients = await Db.Clients
             .Include(c => c.Machines)
+            .Include(c => c.Devices)
             .OrderBy(c => c.Name)
             .AsNoTracking()
             .ToListAsync();
@@ -143,7 +205,8 @@
         var allMachines = clients.SelectMany(c => c.Machines).ToList();
         attentionCount = allMachines.Count(m =>
             (m.LastSeenAt ?? m.CreatedAt) < cutoff ||
-            latestScanByMachine.GetValueOrDefault(m.Id)?.CriticalCount > 0);
+            latestScanByMachine.GetValueOrDefault(m.Id)?.CriticalCount > 0)
+            + clients.SelectMany(c => c.Devices).Count(d => d.IsUp == false);
     }
 
     private static string HealthBadgeClass(int score) => score switch

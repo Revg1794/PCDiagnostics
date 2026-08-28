@@ -1,0 +1,102 @@
+@page "/clients/{ClientId:int}/devices/add"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Add Network Device</PageTitle>
+
+<div class="page">
+    @if (client is null)
+    {
+        <p class="empty-state">Client not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>Add Network Device &mdash; @client.Name</h2></div>
+
+            <EditForm Model="Input" OnValidSubmit="Save" FormName="add-device">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <label for="label">Device label</label>
+                <InputText id="label" @bind-Value="Input.Label" placeholder="e.g. Front Office Printer" />
+
+                <label for="host">IP address or hostname</label>
+                <p class="empty-state" style="padding: 0">Prefer the IP (e.g. 192.168.1.1) unless local DNS is reliable &mdash; a name that stops resolving counts as down.</p>
+                <InputText id="host" @bind-Value="Input.Host" placeholder="e.g. 192.168.1.1" />
+
+                <label for="deviceType">Device type</label>
+                <InputSelect id="deviceType" @bind-Value="Input.DeviceType">
+                    @foreach (var type in Enum.GetValues<NetworkDeviceType>())
+                    {
+                        <option value="@type">@DeviceTypeDisplay.Name(type)</option>
+                    }
+                </InputSelect>
+
+                <label for="tcpPort">TCP port to check <span class="empty-state">(optional)</span></label>
+                <p class="empty-state" style="padding: 0">Also require this port to accept connections &mdash; e.g. 9100 for a printer, 443 for a NAS or switch UI.</p>
+                <InputNumber id="tcpPort" @bind-Value="Input.TcpPort" />
+
+                <label style="font-weight: normal">
+                    <InputCheckbox @bind-Value="Input.AlertsEnabled" /> Send alerts when this device goes down or recovers
+                </label>
+
+                <button type="submit">Create</button>
+                <a class="btn btn-secondary" href="/">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int ClientId { get; set; }
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    private Client? client;
+
+    protected override async Task OnInitializedAsync()
+    {
+        client = await Db.Clients.FindAsync(ClientId);
+    }
+
+    private async Task Save()
+    {
+        Db.NetworkDevices.Add(new NetworkDevice
+        {
+            ClientId = ClientId,
+            Label = Input.Label.Trim(),
+            Host = Input.Host.Trim(),
+            DeviceType = Input.DeviceType,
+            TcpPort = Input.TcpPort,
+            AlertsEnabled = Input.AlertsEnabled,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await Db.SaveChangesAsync();
+
+        Nav.NavigateTo("/");
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(200)]
+        public string Label { get; set; } = "";
+
+        [Required]
+        [StringLength(300)]
+        public string Host { get; set; } = "";
+
+        public NetworkDeviceType DeviceType { get; set; } = NetworkDeviceType.Other;
+
+        [Range(1, 65535)]
+        public int? TcpPort { get; set; }
+
+        public bool AlertsEnabled { get; set; } = true;
+    }
+}

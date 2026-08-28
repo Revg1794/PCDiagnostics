@@ -1,0 +1,115 @@
+@page "/devices/{Id:int}/edit"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Edit Network Device</PageTitle>
+
+<div class="page">
+    @if (device is null)
+    {
+        <p class="empty-state">Device not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card">
+            <div class="card-header"><h2>Edit "@device.Label"</h2></div>
+
+            <EditForm Model="Input" OnValidSubmit="Save" FormName="edit-device">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <label for="label">Device label</label>
+                <InputText id="label" @bind-Value="Input.Label" />
+
+                <label for="host">IP address or hostname</label>
+                <p class="empty-state" style="padding: 0">Prefer the IP (e.g. 192.168.1.1) unless local DNS is reliable &mdash; a name that stops resolving counts as down.</p>
+                <InputText id="host" @bind-Value="Input.Host" />
+
+                <label for="deviceType">Device type</label>
+                <InputSelect id="deviceType" @bind-Value="Input.DeviceType">
+                    @foreach (var type in Enum.GetValues<NetworkDeviceType>())
+                    {
+                        <option value="@type">@DeviceTypeDisplay.Name(type)</option>
+                    }
+                </InputSelect>
+
+                <label for="tcpPort">TCP port to check <span class="empty-state">(optional)</span></label>
+                <p class="empty-state" style="padding: 0">Also require this port to accept connections &mdash; e.g. 9100 for a printer, 443 for a NAS or switch UI.</p>
+                <InputNumber id="tcpPort" @bind-Value="Input.TcpPort" />
+
+                <label style="font-weight: normal">
+                    <InputCheckbox @bind-Value="Input.AlertsEnabled" /> Send alerts when this device goes down or recovers
+                </label>
+
+                <button type="submit">Save</button>
+                <a class="btn btn-secondary" href="/">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private NetworkDevice? device;
+
+    protected override async Task OnInitializedAsync()
+    {
+        device = await Db.NetworkDevices.FindAsync(Id);
+        if (device is null) return;
+
+        // Only pre-fill from the DB on the initial GET — on a form POST, Input already holds the
+        // submitted values and overwriting them here would discard whatever was just typed in.
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            Input.Label = device.Label;
+            Input.Host = device.Host;
+            Input.DeviceType = device.DeviceType;
+            Input.TcpPort = device.TcpPort;
+            Input.AlertsEnabled = device.AlertsEnabled;
+        }
+    }
+
+    private async Task Save()
+    {
+        var toUpdate = await Db.NetworkDevices.FindAsync(Id);
+        if (toUpdate is null) return;
+
+        toUpdate.Label = Input.Label.Trim();
+        toUpdate.Host = Input.Host.Trim();
+        toUpdate.DeviceType = Input.DeviceType;
+        toUpdate.TcpPort = Input.TcpPort;
+        toUpdate.AlertsEnabled = Input.AlertsEnabled;
+
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("/");
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(200)]
+        public string Label { get; set; } = "";
+
+        [Required]
+        [StringLength(300)]
+        public string Host { get; set; } = "";
+
+        public NetworkDeviceType DeviceType { get; set; } = NetworkDeviceType.Other;
+
+        [Range(1, 65535)]
+        public int? TcpPort { get; set; }
+
+        public bool AlertsEnabled { get; set; } = true;
+    }
+}
