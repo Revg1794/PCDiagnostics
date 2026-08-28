@@ -7,17 +7,37 @@ namespace PCDiagnostics.Server.Services;
 /// edited in place once someone claims it.</summary>
 public static class AlertDispatcher
 {
-    public static async Task DispatchAsync(
+    public static Task DispatchAsync(
         ApplicationDbContext db,
         IAlertNotifier notifier,
         IConfiguration config,
         int machineId,
         string baseMessage,
         CancellationToken cancellationToken = default)
+        => DispatchCoreAsync(db, notifier, config, machineId, null, baseMessage, cancellationToken);
+
+    public static Task DispatchForDeviceAsync(
+        ApplicationDbContext db,
+        IAlertNotifier notifier,
+        IConfiguration config,
+        int networkDeviceId,
+        string baseMessage,
+        CancellationToken cancellationToken = default)
+        => DispatchCoreAsync(db, notifier, config, null, networkDeviceId, baseMessage, cancellationToken);
+
+    private static async Task DispatchCoreAsync(
+        ApplicationDbContext db,
+        IAlertNotifier notifier,
+        IConfiguration config,
+        int? machineId,
+        int? networkDeviceId,
+        string baseMessage,
+        CancellationToken cancellationToken)
     {
         var alertEvent = new AlertEvent
         {
             MachineId = machineId,
+            NetworkDeviceId = networkDeviceId,
             Message = baseMessage,
             CreatedAt = DateTimeOffset.UtcNow
         };

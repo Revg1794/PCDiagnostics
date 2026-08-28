@@ -12,4 +12,5 @@ public sealed class Client
     public string? Address { get; set; }
 
     public List<Machine> Machines { get; set; } = [];
+    public List<NetworkDevice> Devices { get; set; } = [];
 }

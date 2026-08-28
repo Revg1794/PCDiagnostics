@@ -160,12 +160,15 @@ namespace PCDiagnostics.Server.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("MachineId")
+                    b.Property<int?>("MachineId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("ProviderMessageId")
                         .HasColumnType("TEXT");
@@ -179,6 +182,8 @@ namespace PCDiagnostics.Server.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("MachineId");
+
+                    b.HasIndex("NetworkDeviceId");
 
                     b.ToTable("AlertEvents");
                 });
@@ -336,6 +341,60 @@ namespace PCDiagnostics.Server.Migrations
                     b.ToTable("Machines");
                 });
 
+            modelBuilder.Entity("PCDiagnostics.Server.Data.NetworkDevice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AlertsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ClientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DeviceType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("DownAlertSentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("IsUp")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastSeenUpAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastStateChangeAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TcpPort")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.ToTable("NetworkDevices");
+                });
+
             modelBuilder.Entity("PCDiagnostics.Server.Data.RemediationAction", b =>
                 {
                     b.Property<int>("Id")
@@ -464,16 +523,33 @@ namespace PCDiagnostics.Server.Migrations
                     b.HasOne("PCDiagnostics.Server.Data.Machine", "Machine")
                         .WithMany()
                         .HasForeignKey("MachineId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("PCDiagnostics.Server.Data.NetworkDevice", "NetworkDevice")
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Machine");
+
+                    b.Navigation("NetworkDevice");
                 });
 
             modelBuilder.Entity("PCDiagnostics.Server.Data.Machine", b =>
                 {
                     b.HasOne("PCDiagnostics.Server.Data.Client", "Client")
                         .WithMany("Machines")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+                });
+
+            modelBuilder.Entity("PCDiagnostics.Server.Data.NetworkDevice", b =>
+                {
+                    b.HasOne("PCDiagnostics.Server.Data.Client", "Client")
+                        .WithMany("Devices")
                         .HasForeignKey("ClientId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -505,6 +581,8 @@ namespace PCDiagnostics.Server.Migrations
 
             modelBuilder.Entity("PCDiagnostics.Server.Data.Client", b =>
                 {
+                    b.Navigation("Devices");
+
                     b.Navigation("Machines");
                 });
 

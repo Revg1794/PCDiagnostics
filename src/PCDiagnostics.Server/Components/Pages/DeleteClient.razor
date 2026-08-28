@@ -18,9 +18,10 @@
             <div class="card-header"><h2>Delete "@client.Name"?</h2></div>
 
             <p>
-                This permanently deletes <strong>@client.Name</strong> along with @machineCount machine(s) and all
-                of their scan history and alerts (@scanCount scan(s), @alertCount alert(s)). Every deleted machine's
-                API key stops working immediately. This cannot be undone.
+                This permanently deletes <strong>@client.Name</strong> along with @machineCount machine(s),
+                @deviceCount network device(s), and all of their scan history and alerts (@scanCount scan(s),
+                @alertCount alert(s)). Every deleted machine's API key stops working immediately. This cannot
+                be undone.
             </p>
 
             <EditForm Model="Input" OnValidSubmit="Delete" FormName="delete-client">
@@ -38,6 +39,7 @@
 
     private Client? client;
     private int machineCount;
+    private int deviceCount;
     private int scanCount;
     private int alertCount;
 
@@ -47,9 +49,15 @@
         if (client is null) return;
 
         var machineIds = await Db.Machines.Where(m => m.ClientId == Id).Select(m => m.Id).ToListAsync();
+        var deviceIds = await Db.NetworkDevices.Where(d => d.ClientId == Id).Select(d => d.Id).ToListAsync();
         machineCount = machineIds.Count;
+        deviceCount = deviceIds.Count;
         scanCount = await Db.ScanRecords.CountAsync(s => machineIds.Contains(s.MachineId));
-        alertCount = await Db.AlertEvents.CountAsync(a => machineIds.Contains(a.MachineId));
+        // MachineId/NetworkDeviceId are nullable (an alert belongs to one or the other), so the
+        // Contains needs the .Value inside a null guard.
+        alertCount = await Db.AlertEvents.CountAsync(a =>
+            (a.MachineId != null && machineIds.Contains(a.MachineId.Value)) ||
+            (a.NetworkDeviceId != null && deviceIds.Contains(a.NetworkDeviceId.Value)));
     }
 
     private async Task Delete()

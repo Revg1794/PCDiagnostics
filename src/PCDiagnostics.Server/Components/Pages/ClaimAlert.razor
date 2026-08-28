@@ -13,10 +13,26 @@
     }
     else
     {
-        <div class="breadcrumb"><a href="@($"/machines/{alertEvent.MachineId}")">&larr; @alertEvent.Machine?.Label</a></div>
+        @* An alert belongs to a Machine or a NetworkDevice, never both. Devices have no detail
+           page in v1, so their breadcrumb goes home; claim/resolve below is target-agnostic. *@
+        @if (alertEvent.MachineId is int machineId)
+        {
+            <div class="breadcrumb"><a href="@($"/machines/{machineId}")">&larr; @alertEvent.Machine?.Label</a></div>
+        }
+        else
+        {
+            <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+        }
 
         <div class="card">
-            <div class="card-header"><h2>@alertEvent.Machine?.Client?.Name &mdash; @alertEvent.Machine?.Label</h2></div>
+            @if (alertEvent.MachineId is not null)
+            {
+                <div class="card-header"><h2>@alertEvent.Machine?.Client?.Name &mdash; @alertEvent.Machine?.Label</h2></div>
+            }
+            else
+            {
+                <div class="card-header"><h2>@alertEvent.NetworkDevice?.Client?.Name &mdash; @alertEvent.NetworkDevice?.Label</h2></div>
+            }
             <p style="white-space: pre-line">@alertEvent.Message</p>
 
             @if (alertEvent.ClaimedByName is null)
@@ -75,6 +91,7 @@
     {
         alertEvent = await Db.AlertEvents
             .Include(a => a.Machine).ThenInclude(m => m!.Client)
+            .Include(a => a.NetworkDevice).ThenInclude(d => d!.Client)
             .FirstOrDefaultAsync(a => a.Id == Id);
 
         // [SupplyParameterFromForm] leaves whichever form *wasn't* the one just submitted (or
