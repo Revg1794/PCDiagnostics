@@ -70,7 +70,10 @@ public static class NetworkProbe
                 return false;
             }
 
-            var upCount = results.Count(r => r.PingSuccess && (r.TcpSuccess ?? true));
+            // Same rule the server applies (a configured port is authoritative, ping decides
+            // otherwise) so this log line can't disagree with the dashboard — it did while the two
+            // formulas differed, and the log said "0 up" for devices the dashboard showed as Up.
+            var upCount = results.Count(r => r.TcpSuccess ?? r.PingSuccess);
             AgentLog.Write($"Probe: {results.Length} device(s) checked, {upCount} up, {results.Length - upCount} down; results posted.");
             return true;
         }

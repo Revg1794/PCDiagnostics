@@ -26,6 +26,14 @@ Two ways to fix it, not mutually exclusive:
 The config-writing half already exists and is proven: see `RustDeskInstaller` in the Agent, which
 does exactly this for enrolled machines. The work is mostly packaging and delivery, not new logic.
 
+## Somewhere to see device alerts
+
+Machine alerts are listed on the machine's own page. Device alerts have no equivalent — a
+NetworkDevice has no detail page, so once raised they're only reachable through the claim link in
+the webhook, or by guessing the `/alerts/{id}/claim` URL. A site with no webhook configured gets
+alerts recorded that nobody can find. A per-device page, or a simple alerts list on the dashboard,
+would close it.
+
 ## Network device discovery
 
 Devices are typed in by hand today. The probe already runs on-site with the right network
