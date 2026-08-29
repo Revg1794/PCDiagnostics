@@ -1,27 +1,37 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" data-theme="@theme">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <script>
-        // Before the stylesheets so a saved dark preference never flashes white. No stored choice
-        // falls back to the OS preference; the topbar toggle stores an explicit one. try/catch:
-        // localStorage can throw (privacy modes), and the dashboard must render regardless.
+        // First visit only (no cookie yet): follow the OS preference and record it, so from the
+        // next load onward the server renders the attribute itself. Runs before the stylesheets
+        // so there's no flash of the wrong theme.
         (function () {
+            if (document.cookie.indexOf("fleet-theme=") !== -1) return;
             try {
-                var theme = localStorage.getItem("fleet-theme");
-                if (theme === "dark" || (theme === null && window.matchMedia("(prefers-color-scheme: dark)").matches))
+                if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
                     document.documentElement.setAttribute("data-theme", "dark");
+                    document.cookie = "fleet-theme=dark;path=/;max-age=31536000;samesite=lax";
+                } else {
+                    document.cookie = "fleet-theme=light;path=/;max-age=31536000;samesite=lax";
+                }
             } catch (e) { }
         })();
+        // The cookie is the source of truth, not localStorage: the server reads it and renders
+        // data-theme on <html> itself. That's what makes the choice survive a new window and
+        // Blazor's enhanced navigation, which patches the DOM from each server response and would
+        // otherwise strip an attribute that only ever existed client-side.
         window.toggleTheme = function () {
             var root = document.documentElement;
             var toDark = root.getAttribute("data-theme") !== "dark";
             if (toDark) root.setAttribute("data-theme", "dark");
             else root.removeAttribute("data-theme");
-            try { localStorage.setItem("fleet-theme", toDark ? "dark" : "light"); } catch (e) { }
+            try {
+                document.cookie = "fleet-theme=" + (toDark ? "dark" : "light") + ";path=/;max-age=31536000;samesite=lax";
+            } catch (e) { }
         };
     </script>
     <link rel="stylesheet" href="app.css" />
@@ -35,3 +45,13 @@
 </body>
 
 </html>
+
+@code {
+    // Read on the server so every response — full load, new window, or enhanced navigation —
+    // carries the right theme, instead of depending on client script having run.
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    // Normalised to "dark" or null so an arbitrary cookie value is never echoed into the page,
+    // and so light mode omits the attribute entirely (":root" already holds the light palette).
+    private string? theme => HttpContext?.Request.Cookies["fleet-theme"] == "dark" ? "dark" : null;
+}
