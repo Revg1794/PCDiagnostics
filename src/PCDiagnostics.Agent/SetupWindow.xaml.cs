@@ -17,7 +17,9 @@ public partial class SetupWindow : Window
         var existing = AgentConfigStore.Load();
         MachineLabelBox.Text = existing?.MachineLabel is { Length: > 0 } label ? label : Environment.MachineName;
         ApiKeyBox.Text = existing?.ApiKey ?? "";
-        CollectorUrlBox.Text = existing?.CollectorUrl is { Length: > 0 } url ? url : "https://collector.example.com";
+        // Deliberately blank rather than a real address: a prefilled default belonging to whoever
+        // built the installer would quietly point a stranger's agent at someone else's server.
+        CollectorUrlBox.Text = existing?.CollectorUrl ?? "";
 
         RemoteControlCheckBox.IsChecked = existing?.RemoteControlEnabled == true;
         RelayHostBox.Text = existing?.RemoteControlRelayHost ?? "";

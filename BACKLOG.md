@@ -64,8 +64,8 @@ monitoring have proven themselves in real use.
 
 ## Before wider release
 
-- The Agent wizard prefills a Collector URL default that points at the author's own server; blank
-  it or make it a placeholder so a stranger's install can't post scans somewhere unexpected.
+- ~~The Agent wizard prefills a Collector URL default that points at the author's own server~~ —
+  done; both the Agent's Collector URL and the Server's Relay upstream now start blank.
 - Get a real legal read on the "bundle unmodified AGPL binaries, orchestrate as separate
   processes" posture before shipping under a company name. Very likely fine — same shape as
   bundling ffmpeg — but worth confirming rather than assuming.

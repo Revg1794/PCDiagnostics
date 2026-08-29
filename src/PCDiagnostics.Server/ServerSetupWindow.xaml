@@ -41,7 +41,7 @@
             <TextBlock Text="Upstream collector URL" FontWeight="SemiBold"/>
             <TextBlock Text="The central dashboard this relay forwards scans to."
                        Foreground="#777777" FontSize="11" Margin="0,0,0,2"/>
-            <TextBox x:Name="UpstreamUrlBox" Padding="6,4" Margin="0,2,0,12" Text="https://collector.example.com"/>
+            <TextBox x:Name="UpstreamUrlBox" Padding="6,4" Margin="0,2,0,12"/>
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
