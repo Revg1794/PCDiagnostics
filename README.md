@@ -57,7 +57,8 @@ underneath), your desktop is a different session, and RustDesk breaks in a way t
 broken install rather than a session problem: the app shows "Not ready. Please check your
 connection", the one-time password sits on "Generating…" forever, and an incoming connection waits
 indefinitely with no prompt and no error at either end. The giveaway is in
-`%APPDATA%\RustDesk\logustdesk_rCURRENT.log`:
+`%APPDATA%\RustDesk\log
+`%APPDATA%\RustDesk\log\rustdesk_rCURRENT.log`:
 
 ```
 Rejected unauthorized connection on ipc channel: peer_session_id=Some(2), expected_session_id=Some(1)
