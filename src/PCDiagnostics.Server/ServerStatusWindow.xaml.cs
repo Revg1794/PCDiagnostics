@@ -55,7 +55,7 @@ public partial class ServerStatusWindow : Window
         if (_config.Mode == ServerMode.Standalone)
         {
             var dataResult = MessageBox.Show(
-                "Also permanently delete the dashboard database? This removes all client, machine, scan, and alert history and cannot be undone.\n\n" +
+                "Also permanently delete the dashboard database and the remote-control relay's data? This removes all client, machine, scan, and alert history, plus the relay's keypair, and cannot be undone.\n\n" +
                 "Choose No to leave it on disk — you can back it up or delete it by hand later.",
                 "Delete dashboard data?", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             deleteData = dataResult == MessageBoxResult.Yes;
@@ -84,6 +84,14 @@ public partial class ServerStatusWindow : Window
                 var dataDir = Path.Combine(AppContext.BaseDirectory, "Data");
                 if (Directory.Exists(dataDir))
                     Directory.Delete(dataDir, recursive: true);
+
+                // The relay's own data counts as server data: hbbs keeps its private keypair and
+                // peer database here. Leaving a private key on disk after someone answered "yes,
+                // delete the data" isn't what that answer implies. Only on the delete-data path —
+                // answering "no" preserves the keypair so a reinstall keeps the same relay key and
+                // enrolled agents reconnect without being reconfigured.
+                if (Directory.Exists(RustDeskServiceRegistration.RustDeskDataRoot))
+                    Directory.Delete(RustDeskServiceRegistration.RustDeskDataRoot, recursive: true);
             }
 
             ShowStatus(

@@ -42,7 +42,11 @@ public static class RustDeskServiceRegistration
     private static string HbbsExePath => Path.Combine(RustDeskBinDir, "hbbs.exe");
     private static string HbbrExePath => Path.Combine(RustDeskBinDir, "hbbr.exe");
 
-    private static string RustDeskDataRoot => Path.Combine(
+    /// <summary>hbbs/hbbr working data — their generated keypair and peer database. Public so the
+    /// uninstall path can remove it when the operator asks for data to be deleted; keeping it
+    /// otherwise is deliberate, since preserving hbbs's keypair means a reinstall keeps the same
+    /// relay key and already-enrolled agents reconnect without being reconfigured.</summary>
+    public static string RustDeskDataRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "FullstackITSolutions", "PCDiagnostics", "RustDesk");
     private static string HbbsDataDir => Path.Combine(RustDeskDataRoot, "hbbs");
