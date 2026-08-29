@@ -245,7 +245,34 @@ public static class RustDeskInstaller
         }
     }
 
-    private static Task StartServiceAsync() => RunAsync("sc.exe", $"start {ServiceName}");
+    /// <summary>Starts the service and waits for it to actually reach RUNNING. sc.exe start
+    /// returns as soon as the service is START_PENDING, so firing it and moving on reports success
+    /// over a service that may never come up — which is exactly what happened on a real agent VM:
+    /// the service hit the SCM's 30-second start timeout, the wizard said "Installed", and the
+    /// machine then had no relay registration, no local IPC for the UI ("Not ready. Please check
+    /// your connection", one-time password stuck "Generating…") and no way to raise the ask-first
+    /// Accept prompt. Failing loudly here is the whole point.</summary>
+    private static async Task StartServiceAsync()
+    {
+        var (exitCode, output) = await RunCapturedAsync("sc.exe", $"start {ServiceName}");
+        // 1056 = already running, which is a fine end state, not an error.
+        if (exitCode != 0 && exitCode != 1056)
+            throw new InvalidOperationException($"sc.exe start {ServiceName} failed ({exitCode}): {output}");
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (DateTime.UtcNow < deadline)
+        {
+            var (_, query) = await RunCapturedAsync("sc.exe", $"query {ServiceName}");
+            if (query.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+                return;
+            await Task.Delay(1000);
+        }
+
+        throw new InvalidOperationException(
+            $"The {ServiceName} service was installed but never reached RUNNING within 60 seconds. " +
+            "Remote control will not work until it starts — check Services.msc and the System event log " +
+            "for \"RustDesk Service\" entries.");
+    }
 
     private static async Task WaitForServiceRegisteredAsync(TimeSpan timeout)
     {
