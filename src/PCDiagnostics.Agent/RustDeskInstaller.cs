@@ -97,12 +97,30 @@ public static class RustDeskInstaller
 
         onProgress?.Invoke("Writing network configuration...");
         Directory.CreateDirectory(ServiceConfigDir);
-        WriteNetworkConfig(relayHost, relayKey, requireApproval);
+        WriteNetworkConfig(ServiceConfigDir, relayHost, relayKey, requireApproval);
         CopyIdentityConfig();
+
+        // The interactive user's copy matters too, and originally didn't get written: the service
+        // and the logged-in user keep entirely separate configs. With only the service configured,
+        // the service reaches the relay (so the machine's ID resolves and a connection gets as far
+        // as requesting a session) while the user-session app sits on RustDesk's defaults showing
+        // "Not ready. Please check your connection". Invisible in unattended mode, where the
+        // service does everything — but fatal in ask-first mode, because the Accept prompt is
+        // drawn by the user session, so it never appears and the connecting technician waits
+        // forever. Confirmed on a real agent VM.
+        Directory.CreateDirectory(UserConfigDir);
+        WriteNetworkConfig(UserConfigDir, relayHost, relayKey, requireApproval);
 
         onProgress?.Invoke("Starting the RustDesk service...");
         await StartServiceAsync();
         await Task.Delay(2000); // give the service a moment to come up before querying its id
+
+        // Ask-first has no saved password, so the Accept prompt is the only way in — and it can
+        // only be drawn from the interactive session, not by the session-0 service. Leave the app
+        // running so the very first connection can be accepted without someone opening RustDesk by
+        // hand first. (Unattended mode needs no UI at all, so it stays closed there.)
+        if (requireApproval)
+            StartDetached(InstalledExePath, "");
 
         onProgress?.Invoke("Reading back the RustDesk ID...");
         return (password, await TryGetCurrentIdAsync());
@@ -181,7 +199,7 @@ public static class RustDeskInstaller
     //  - ask-first: approve-mode 'click' shows an Accept prompt on this machine for every incoming
     //    connection and disables password auth entirely (no logon-screen line — it's meaningless
     //    when a person must be present to click anyway).
-    private static void WriteNetworkConfig(string relayHost, string relayKey, bool requireApproval)
+    private static void WriteNetworkConfig(string configDir, string relayHost, string relayKey, bool requireApproval)
     {
         var approvalLines = requireApproval
             ? "approve-mode = 'click'\n"
@@ -201,7 +219,7 @@ public static class RustDeskInstaller
             $"relay-server = '{relayHost}'\n" +
             approvalLines;
 
-        File.WriteAllText(Path.Combine(ServiceConfigDir, "RustDesk2.toml"), content);
+        File.WriteAllText(Path.Combine(configDir, "RustDesk2.toml"), content);
     }
 
     // The password is stored encrypted (password/salt/key_pair fields) — copied as one consistent
