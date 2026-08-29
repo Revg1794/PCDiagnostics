@@ -2,15 +2,16 @@
 @attribute [Authorize]
 @inject ApplicationDbContext Db
 @inject AlertSettingsProvider AlertSettingsProvider
+@inject IConfiguration Config
 @using System.ComponentModel.DataAnnotations
 
-<PageTitle>Alert Settings</PageTitle>
+<PageTitle>Settings</PageTitle>
 
 <div class="page">
     <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
 
     <div class="card">
-        <div class="card-header"><h2>Alert Settings</h2></div>
+        <div class="card-header"><h2>Alerts</h2></div>
 
         @if (saved)
         {
@@ -34,9 +35,36 @@
             <button type="submit">Save</button>
         </EditForm>
     </div>
+
+    @if (remoteControlEnabled)
+    {
+        <div class="card">
+            <div class="card-header"><h2>Remote control relay</h2></div>
+            <p>
+                Enter these in the Agent's setup wizard when enabling remote control on a machine, and
+                in a technician's own RustDesk client under Settings &rarr; Network (ID server and Key).
+                They're the same for every machine on this server, so you don't need to add a machine
+                to look them up.
+            </p>
+            <div class="key-callout">
+                <strong>Relay server:</strong> <code>@relayHost</code><br />
+                <strong>Relay key:</strong> <code>@rustDeskPublicKey</code>
+            </div>
+            <p class="empty-state">
+                A technician's client left pointing at RustDesk's public servers will fail to connect
+                to machines on this relay, and the failure looks like the Connect button doing nothing.
+            </p>
+        </div>
+    }
 </div>
 
 @code {
+    // Surfaced from ServerConfigStore's server-config.json via the same IConfiguration layering
+    // AddMachine uses — absent on Linux and on any server without remote control enabled.
+    private bool remoteControlEnabled;
+    private string relayHost = "";
+    private string? rustDeskPublicKey;
+
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = new();
 
@@ -55,6 +83,11 @@
         // instance with no DB row yet would show the hardcoded default (48, blank) instead of
         // whatever's actually in effect, and clicking Save unchanged would silently overwrite a
         // working env-configured value with that default.
+        remoteControlEnabled = Config.GetValue("EnableRemoteControl", false);
+        rustDeskPublicKey = Config["RustDeskPublicKey"];
+        var collectorUrl = Config["Fleet:CollectorUrl"] ?? "";
+        relayHost = Uri.TryCreate(collectorUrl, UriKind.Absolute, out var uri) ? uri.Host : collectorUrl;
+
         if (HttpMethods.IsGet(HttpContext.Request.Method))
         {
             (Input.WebhookUrl, Input.StaleAfterHours) = await AlertSettingsProvider.GetAsync();
