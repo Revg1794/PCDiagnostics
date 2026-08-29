@@ -1,0 +1,103 @@
+@page "/alerts"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+
+<PageTitle>Alerts</PageTitle>
+
+<div class="page">
+    <div class="card-header">
+        <h2>Alerts</h2>
+        <a class="btn btn-secondary" href="/">Clients</a>
+    </div>
+
+    @if (alerts.Count == 0)
+    {
+        <p class="empty-state">No alerts yet. They appear here when a machine reports new critical findings, stops checking in, or a monitored network device goes down.</p>
+    }
+    else
+    {
+        @if (openCount > 0)
+        {
+            <div class="key-callout">
+                <strong>@openCount unclaimed alert(s)</strong> &mdash; nobody has picked these up yet.
+            </div>
+        }
+
+        <div class="card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>When</th>
+                        <th>Source</th>
+                        <th>Alert</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var alert in alerts)
+                    {
+                        <tr>
+                            <td style="white-space: nowrap">@alert.CreatedAt.ToLocalTime().ToString("g")</td>
+                            <td>
+                                @* An alert belongs to a machine or a device, never both. Machines have a
+                                   detail page to link to; devices don't, so they render as plain text. *@
+                                @if (alert.MachineId is int machineId)
+                                {
+                                    <a class="row-link" href="@($"/machines/{machineId}")">@alert.Machine?.Label</a>
+                                    <div class="empty-state" style="padding: 0">@alert.Machine?.Client?.Name</div>
+                                }
+                                else if (alert.NetworkDevice is not null)
+                                {
+                                    @alert.NetworkDevice.Label
+                                    <div class="empty-state" style="padding: 0">@alert.NetworkDevice.Client?.Name &mdash; @alert.NetworkDevice.Host</div>
+                                }
+                                else
+                                {
+                                    <span class="empty-state">(deleted)</span>
+                                }
+                            </td>
+                            <td style="white-space: pre-line">@alert.Message</td>
+                            <td style="white-space: nowrap">
+                                @if (alert.ResolvedByName is not null)
+                                {
+                                    <span class="badge badge-ok">🎉 @alert.ResolvedByName</span>
+                                }
+                                else if (alert.ClaimedByName is not null)
+                                {
+                                    <a class="badge badge-warning row-link" href="@($"/alerts/{alert.Id}/claim")" style="text-decoration: none">✅ @alert.ClaimedByName</a>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-secondary" href="@($"/alerts/{alert.Id}/claim")">Claim</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<AlertEvent> alerts = [];
+    private int openCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Both owners eager-loaded: an alert is about a machine or a device, and the Source column
+        // needs the client name from whichever it is.
+        // SQLite can't translate ORDER BY on DateTimeOffset server-side, so order in memory —
+        // same workaround as Home and MachineDetail.
+        alerts = (await Db.AlertEvents
+            .Include(a => a.Machine).ThenInclude(m => m!.Client)
+            .Include(a => a.NetworkDevice).ThenInclude(d => d!.Client)
+            .AsNoTracking()
+            .ToListAsync())
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(100)
+            .ToList();
+
+        openCount = alerts.Count(a => a.ClaimedByName is null && a.ResolvedByName is null);
+    }
+}

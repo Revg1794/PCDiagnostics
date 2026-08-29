@@ -26,21 +26,6 @@ Two ways to fix it, not mutually exclusive:
 The config-writing half already exists and is proven: see `RustDeskInstaller` in the Agent, which
 does exactly this for enrolled machines. The work is mostly packaging and delivery, not new logic.
 
-## Somewhere to see device alerts
-
-Machine alerts are listed on the machine's own page. Device alerts have no equivalent — a
-NetworkDevice has no detail page, so once raised they're only reachable through the claim link in
-the webhook, or by guessing the `/alerts/{id}/claim` URL. A site with no webhook configured gets
-alerts recorded that nobody can find. A per-device page, or a simple alerts list on the dashboard,
-would close it.
-
-## Headless uninstall for the Server
-
-Installing the Server can be scripted — `--console` runs it headless from a written
-`server-config.json`, no wizard needed. Removing it can't: the uninstall lives only behind the
-status window's button, so a machine administered remotely can be set up without a GUI but not torn
-down without one. A `--uninstall` flag reusing the same code path would close the asymmetry.
-
 ## Network device discovery
 
 Devices are typed in by hand today. The probe already runs on-site with the right network
