@@ -46,7 +46,13 @@ public static class NetworkProbeEndpoints
                 if (!devices.TryGetValue(result.DeviceId, out var device))
                     continue;
 
-                var up = result.PingSuccess && (result.TcpSuccess ?? true);
+                // A configured port is authoritative — it's the thing the user explicitly asked
+                // to monitor — and ping only decides for devices without one. Requiring both
+                // instead marks any ICMP-blocking host permanently down even while its service
+                // answers perfectly, which is the Windows Firewall default on Private/Public
+                // profiles and common on hardened appliances. Found on a real VM: the Fleet
+                // Server itself reported down with TCP 5000 responding.
+                var up = result.TcpSuccess ?? result.PingSuccess;
                 device.LastCheckedAt = now;
 
                 if (up)

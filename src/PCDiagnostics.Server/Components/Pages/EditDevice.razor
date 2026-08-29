@@ -38,7 +38,7 @@
                 </InputSelect>
 
                 <label for="tcpPort">TCP port to check <span class="empty-state">(optional)</span></label>
-                <p class="empty-state" style="padding: 0">Also require this port to accept connections &mdash; e.g. 9100 for a printer, 443 for a NAS or switch UI.</p>
+                <p class="empty-state" style="padding: 0">When set, this port decides whether the device is up, instead of ping &mdash; e.g. 9100 for a printer, 443 for a NAS or switch UI. Use it for anything that blocks ping, which most Windows machines do by default.</p>
                 <InputNumber id="tcpPort" @bind-Value="Input.TcpPort" />
 
                 <label style="font-weight: normal">
