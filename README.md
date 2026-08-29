@@ -46,6 +46,27 @@ SYSTEM, which is what lets it send ICMP; running `--probe` by hand from an ordin
 for that reason. If the probe machine itself goes offline, its devices' statuses are shown as
 "Stale" rather than silently staying green.
 
+### Remote control: ask-first mode and Windows sessions
+
+Ask-first mode ("a popup on this machine must be accepted") needs RustDesk running in the **same
+Windows session the service is bound to**. The service binds to the *physical console* session, and
+it refuses local IPC from any other session — deliberately, on RustDesk's side.
+
+If you reach the machine over RDP, or over Hyper-V's **Enhanced Session** mode (which is RDP
+underneath), your desktop is a different session, and RustDesk breaks in a way that looks like a
+broken install rather than a session problem: the app shows "Not ready. Please check your
+connection", the one-time password sits on "Generating…" forever, and an incoming connection waits
+indefinitely with no prompt and no error at either end. The giveaway is in
+`%APPDATA%\RustDesk\logustdesk_rCURRENT.log`:
+
+```
+Rejected unauthorized connection on ipc channel: peer_session_id=Some(2), expected_session_id=Some(1)
+```
+
+Sit at the real console and it works. In Hyper-V that means **View → uncheck "Enhanced Session"**.
+Unattended mode is unaffected either way, since it never involves the UI at all — which is worth
+remembering when deciding the mode for a machine that people reach remotely.
+
 ## PC Diagnostics (standalone tool)
 
 - **`src/PCDiagnostics.App`** — the original tool this project started as: a WPF desktop app for
