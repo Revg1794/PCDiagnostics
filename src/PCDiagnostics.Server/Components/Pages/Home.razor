@@ -35,9 +35,15 @@
                     <h2>@client.Name</h2>
                     <div class="topbar-actions">
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/machines/add")">+ Add Machine</a>
-                        @if (newDiscoveryCountByClient.GetValueOrDefault(client.Id) is var discovered && discovered > 0)
+                        @* Shown whenever discovery is on, not only when suggestions are waiting:
+                           the page is also where "Discover now" lives, so gating it on a non-zero
+                           count hid the button exactly when someone wanted to go looking. *@
+                        @if (client.DiscoveryEnabled || newDiscoveryCountByClient.GetValueOrDefault(client.Id) > 0)
                         {
-                            <a class="btn btn-secondary" href="@($"/clients/{client.Id}/discovered")">Discovered (@discovered)</a>
+                            var discovered = newDiscoveryCountByClient.GetValueOrDefault(client.Id);
+                            <a class="btn btn-secondary" href="@($"/clients/{client.Id}/discovered")">
+                                @(discovered > 0 ? $"Discovered ({discovered})" : "Discovered")
+                            </a>
                         }
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/devices/add")">+ Add Device</a>
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/edit")">Edit</a>
