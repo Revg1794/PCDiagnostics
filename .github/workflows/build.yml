@@ -1,0 +1,39 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Windows, not ubuntu: the Agent and the App are WPF, and the Server multi-targets
+    # net8.0-windows. A Linux runner can only build a fraction of the solution.
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore PCDiagnostics.sln
+
+      - name: Build
+        run: dotnet build PCDiagnostics.sln -c Release --no-restore
+
+      # The Linux server target is the one most easily broken without noticing, since day-to-day
+      # work here is all Windows. Publishing it explicitly proves it still stands alone.
+      - name: Publish Linux server target
+        run: dotnet publish src/PCDiagnostics.Server -f net8.0 -c Release -o out/server-linux
+
+      # Guards the one thing a compile cannot: that the EF model and the committed migrations still
+      # agree. A model change without its migration builds perfectly and then fails at runtime on a
+      # real deployment.
+      - name: Check for missing migrations
+        run: |
+          dotnet tool install --global dotnet-ef --version 8.*
+          dotnet ef migrations has-pending-model-changes --project src/PCDiagnostics.Server --framework net8.0

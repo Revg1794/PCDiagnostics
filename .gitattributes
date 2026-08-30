@@ -1,0 +1,31 @@
+# Normalise line endings in the repository so a file's history doesn't depend on which machine
+# touched it last. Without this, every commit from a Windows checkout rewrites endings and produces
+# diffs that are pure noise — and this repo has a Linux server target, so contributors won't all be
+# on Windows.
+* text=auto eol=lf
+
+# Windows-only files that genuinely need CRLF. PowerShell and batch files are the practical ones:
+# some Windows tooling and older shells mis-handle LF-only scripts.
+*.ps1   text eol=crlf
+*.psm1  text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.sln   text eol=crlf
+
+# Binary: never diff, never touch endings.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.zip   binary
+*.exe   binary
+*.dll   binary
+*.pfx   binary
+*.snk   binary
+*.ttf   binary
+*.otf   binary
+*.woff  binary
+*.woff2 binary
+*.db    binary
