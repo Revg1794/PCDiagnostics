@@ -21,7 +21,11 @@ public static class NetworkDiscoveryEndpoints
                 return Results.Unauthorized();
 
             // MachineAuth already includes Client.
-            return Results.Ok(new DiscoveryConfigDto { Enabled = machine.Client?.DiscoveryEnabled == true });
+            return Results.Ok(new DiscoveryConfigDto
+            {
+                Enabled = machine.Client?.DiscoveryEnabled == true,
+                SweepRequested = machine.Client?.DiscoveryRequestedAt is not null
+            });
         });
 
         app.MapPost("/api/discovery/report", async (DiscoveryReportDto report, HttpRequest request, ApplicationDbContext db) =>
@@ -131,6 +135,10 @@ public static class NetworkDiscoveryEndpoints
                 existing.Add(created);
                 newCount++;
             }
+
+            // A completed sweep satisfies any outstanding "Discover now", whatever it found.
+            if (machine.Client is not null)
+                machine.Client.DiscoveryRequestedAt = null;
 
             await db.SaveChangesAsync();
 

@@ -7,6 +7,11 @@ namespace PCDiagnostics.Contracts.Models;
 public sealed class DiscoveryConfigDto
 {
     public required bool Enabled { get; init; }
+
+    /// <summary>Someone asked for a sweep from the dashboard and it hasn't run yet. The probe
+    /// checks this on every five-minute cycle, which is how "Discover now" works without the
+    /// server ever needing to reach the agent.</summary>
+    public bool SweepRequested { get; init; }
 }
 
 public sealed class DiscoveredHostDto

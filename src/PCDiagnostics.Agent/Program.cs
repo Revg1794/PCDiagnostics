@@ -132,7 +132,9 @@ public static class Program
         }
     }
 
-    private static async Task CheckAndRunPendingActionsAsync(HttpClient http)
+    /// <summary>Internal rather than private: the probe calls this too, so a "Fix this" click is
+    /// picked up within five minutes on a probe machine instead of waiting for the next daily scan.</summary>
+    internal static async Task CheckAndRunPendingActionsAsync(HttpClient http)
     {
         using var pendingResponse = await http.GetAsync("/api/machines/pending-actions");
         if (!pendingResponse.IsSuccessStatusCode)

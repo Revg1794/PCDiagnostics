@@ -17,6 +17,11 @@ public sealed class Client
     /// probe machine.</summary>
     public bool DiscoveryEnabled { get; set; }
 
+    /// <summary>Set when someone clicks "Discover now", cleared when a sweep reports back. Agents
+    /// are pull-only — the server never opens a connection to them — so an on-demand sweep is a
+    /// flag the probe collects on its next five-minute check-in rather than a push.</summary>
+    public DateTimeOffset? DiscoveryRequestedAt { get; set; }
+
     public List<Machine> Machines { get; set; } = [];
     public List<NetworkDevice> Devices { get; set; } = [];
     public List<DiscoveredDevice> Discoveries { get; set; } = [];

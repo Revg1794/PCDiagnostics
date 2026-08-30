@@ -34,11 +34,18 @@ already a device or an enrolled machine, and offer them on the dashboard as one-
 suggestions. This is the biggest quality-of-life win for a site with more than a handful of
 devices, and the main reason someone would expect a "scan" button and not find one.
 
-## On-demand device check
+## On-demand actions for non-probe machines
 
-A newly added device shows "No data" until the probe's next 5-minute cycle. A "check now" button
-would need a way for the dashboard to reach the probe machine, which is the same gap that makes
-remediation actions wait for the next scan — worth solving once, for both.
+"Discover now" works: the dashboard records a request and the probe collects it on its next
+five-minute cycle, so a sweep starts within ~5 minutes without the server ever reaching the agent.
+The same cycle now also picks up pending remediations, so "Fix this" lands in ~5 minutes on a probe
+machine instead of waiting for the daily scan.
+
+Machines that aren't a probe still only contact the server once a day, so for them "Fix this" is
+still up to 24 hours. Options: let every agent poll on a short interval (simple, more load, and it
+makes the agent noisier on the network), or add a real push channel (SignalR/WebSocket — the proper
+fix, and by far the bigger change). Worth deciding once, since the same answer covers remediation,
+device re-checks and any future "do this now" action.
 
 ## Uptime history and graphs
 

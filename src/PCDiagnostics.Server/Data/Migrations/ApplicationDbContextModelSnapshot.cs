@@ -293,6 +293,9 @@ namespace PCDiagnostics.Server.Migrations
                     b.Property<bool>("DiscoveryEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTimeOffset?>("DiscoveryRequestedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");

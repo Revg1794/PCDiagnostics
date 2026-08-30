@@ -75,6 +75,28 @@ public static class NetworkProbe
             // formulas differed, and the log said "0 up" for devices the dashboard showed as Up.
             var upCount = results.Count(r => r.TcpSuccess ?? r.PingSuccess);
             AgentLog.Write($"Probe: {results.Length} device(s) checked, {upCount} up, {results.Length - upCount} down; results posted.");
+
+            // The probe is this machine's most frequent contact with the server, so it's also where
+            // dashboard requests get collected. Both are wrapped separately: neither an on-demand
+            // sweep nor a pending fix should be able to turn a successful probe into a failure.
+            try
+            {
+                await NetworkDiscovery.RunIfRequestedAsync();
+            }
+            catch (Exception ex)
+            {
+                AgentLog.Write($"Requested discovery sweep failed: {ex.Message}");
+            }
+
+            try
+            {
+                await Program.CheckAndRunPendingActionsAsync(http);
+            }
+            catch (Exception ex)
+            {
+                AgentLog.Write($"Checking for pending actions failed: {ex.Message}");
+            }
+
             return true;
         }
         catch (Exception ex)

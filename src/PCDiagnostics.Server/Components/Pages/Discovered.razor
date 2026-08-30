@@ -17,8 +17,26 @@
 
         <div class="card-header">
             <h2>Discovered devices &mdash; @client.Name</h2>
-            <a class="btn btn-secondary" href="@($"/clients/{ClientId}/edit")">Client settings</a>
+            <div class="topbar-actions">
+                @if (client.DiscoveryEnabled)
+                {
+                    <EditForm Model="SweepInput" OnValidSubmit="RequestSweep" FormName="request-sweep">
+                        <button type="submit" class="btn btn-secondary">Discover now</button>
+                    </EditForm>
+                }
+                <a class="btn btn-secondary" href="@($"/clients/{ClientId}/edit")">Client settings</a>
+            </div>
         </div>
+
+        @if (client.DiscoveryRequestedAt is not null)
+        {
+            <div class="key-callout">
+                <strong>Sweep requested.</strong> The probe picks this up on its next check-in, so
+                results appear within about 5 minutes &mdash; agents are contacted on their schedule
+                rather than reached directly. Requested
+                @client.DiscoveryRequestedAt.Value.ToLocalTime().ToString("g").
+            </div>
+        }
 
         @if (!client.DiscoveryEnabled)
         {
@@ -143,8 +161,10 @@
 @code {
     [Parameter] public int ClientId { get; set; }
 
-    [SupplyParameterFromForm]
+    [SupplyParameterFromForm(FormName = "add-discovered")]
     private InputModel Input { get; set; } = new();
+
+    private readonly SweepModel SweepInput = new();
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -244,6 +264,21 @@
         var dot = hostname.IndexOf('.');
         return dot > 0 ? hostname[..dot] : hostname;
     }
+
+    private async Task RequestSweep()
+    {
+        var toUpdate = await Db.Clients.FindAsync(ClientId);
+        if (toUpdate is null || !toUpdate.DiscoveryEnabled) return;
+
+        // Just a flag — the probe collects it on its next five-minute cycle. Re-clicking simply
+        // refreshes the timestamp rather than queueing a second sweep.
+        toUpdate.DiscoveryRequestedAt = DateTimeOffset.UtcNow;
+        await Db.SaveChangesAsync();
+
+        Nav.NavigateTo($"/clients/{ClientId}/discovered");
+    }
+
+    private sealed class SweepModel { }
 
     private sealed class InputModel
     {

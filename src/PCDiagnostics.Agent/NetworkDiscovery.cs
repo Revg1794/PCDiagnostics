@@ -47,7 +47,16 @@ public static class NetworkDiscovery
         @"(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})",
         RegexOptions.Compiled);
 
-    public static async Task<bool> RunAsync()
+    /// <summary>The scheduled six-hourly sweep.</summary>
+    public static Task<bool> RunAsync() => RunCoreAsync(onlyIfRequested: false);
+
+    /// <summary>Called at the end of every five-minute probe cycle. Sweeps only when someone has
+    /// clicked "Discover now" on the dashboard, and stays silent otherwise — this is what turns a
+    /// pull-only agent into something that responds to a dashboard button within five minutes,
+    /// without the server ever needing to reach the agent.</summary>
+    public static Task<bool> RunIfRequestedAsync() => RunCoreAsync(onlyIfRequested: true);
+
+    private static async Task<bool> RunCoreAsync(bool onlyIfRequested)
     {
         var config = AgentConfigStore.Load();
         if (config is null || string.IsNullOrWhiteSpace(config.ApiKey) || string.IsNullOrWhiteSpace(config.CollectorUrl))
@@ -59,7 +68,8 @@ public static class NetworkDiscovery
         if (!config.NetworkProbeEnabled)
         {
             // Belt and braces against a scheduled task left behind by a partial uninstall.
-            AgentLog.Write("Discovery: this machine isn't configured as a network probe — nothing swept.");
+            if (!onlyIfRequested)
+                AgentLog.Write("Discovery: this machine isn't configured as a network probe — nothing swept.");
             return true;
         }
 
@@ -89,9 +99,18 @@ public static class NetworkDiscovery
             {
                 // Returns success, not failure: this is a policy decision, and a scheduled task
                 // reporting 0x1 every six hours on a healthy machine is a false alarm.
-                AgentLog.Write("Discovery: disabled for this client on the dashboard — nothing swept.");
+                if (!onlyIfRequested)
+                    AgentLog.Write("Discovery: disabled for this client on the dashboard — nothing swept.");
                 return true;
             }
+
+            // Nothing asked for: the overwhelmingly common case on a five-minute cycle, so it logs
+            // nothing at all rather than burying real entries under 288 lines a day.
+            if (onlyIfRequested && !discoveryConfig.SweepRequested)
+                return true;
+
+            if (onlyIfRequested)
+                AgentLog.Write("Discovery: sweep requested from the dashboard — starting now.");
 
             var target = SelectAdapter();
             if (target is null)
