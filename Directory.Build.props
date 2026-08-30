@@ -4,7 +4,7 @@
        machine running the build I just published?" is answerable at a glance — the exact
        question that cost hours of stale-binary confusion during Phase C testing. -->
   <PropertyGroup>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <!-- The SDK otherwise appends the git commit hash on its own, which would fight the
          build-stamp suffix below. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
