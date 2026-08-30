@@ -35,6 +35,10 @@
                     <h2>@client.Name</h2>
                     <div class="topbar-actions">
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/machines/add")">+ Add Machine</a>
+                        @if (newDiscoveryCountByClient.GetValueOrDefault(client.Id) is var discovered && discovered > 0)
+                        {
+                            <a class="btn btn-secondary" href="@($"/clients/{client.Id}/discovered")">Discovered (@discovered)</a>
+                        }
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/devices/add")">+ Add Device</a>
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/edit")">Edit</a>
                         <a class="btn btn-secondary" href="@($"/clients/{client.Id}/delete")">Delete client</a>
@@ -182,6 +186,7 @@
     private Dictionary<int, ScanRecord> latestScanByMachine = new();
     private int staleAfterHours;
     private int attentionCount;
+    private Dictionary<int, int> newDiscoveryCountByClient = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -200,6 +205,15 @@
         latestScanByMachine = allScans
             .GroupBy(s => s.MachineId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.CompletedAt).First());
+
+        // Counted, not loaded: the card needs a number, not the rows. Deliberately kept out of
+        // attentionCount below — a suggestion is an opportunity, not an outage, and mixing them
+        // would dilute a badge that currently means something is wrong.
+        newDiscoveryCountByClient = await Db.DiscoveredDevices
+            .Where(d => d.Status == DiscoveredDeviceStatus.New)
+            .GroupBy(d => d.ClientId)
+            .Select(g => new { ClientId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ClientId, x => x.Count);
 
         var cutoff = DateTimeOffset.UtcNow.AddHours(-staleAfterHours);
         var allMachines = clients.SelectMany(c => c.Machines).ToList();

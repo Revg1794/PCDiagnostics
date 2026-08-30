@@ -9,6 +9,7 @@ public partial class SetupWindow : Window
 {
     private const string TaskName = "FullstackITSolutions PCDiagnostics Agent";
     private const string ProbeTaskName = "FullstackITSolutions PCDiagnostics Probe";
+    private const string DiscoveryTaskName = "FullstackITSolutions PCDiagnostics Discovery";
 
     public SetupWindow()
     {
@@ -92,9 +93,16 @@ public partial class SetupWindow : Window
             RegisterScheduledTask(exePath);
 
             if (probeEnabled)
+            {
                 RegisterProbeTask(exePath);
+                RegisterDiscoveryTask(exePath);
+            }
             else
-                UnregisterProbeTask(); // unchecking + reinstalling actually turns it off
+            {
+                // unchecking + reinstalling actually turns them off
+                UnregisterProbeTask();
+                UnregisterDiscoveryTask();
+            }
 
             var remoteControlNote = "";
             if (remoteControlEnabled)
@@ -113,7 +121,9 @@ public partial class SetupWindow : Window
             }
 
             TestNowButton.IsEnabled = true;
-            var probeNote = probeEnabled ? " Network probe runs every 5 minutes." : "";
+            var probeNote = probeEnabled
+                ? " Network probe runs every 5 minutes, and sweeps this network for new devices every 6 hours when discovery is enabled for the client on the dashboard."
+                : "";
             ShowStatus(
                 $"Installed. Runs daily at 9:00 AM as SYSTEM.{probeNote} Click \"Test Now\" to verify it reaches the dashboard.{remoteControlNote}",
                 isError: false);
@@ -154,6 +164,19 @@ public partial class SetupWindow : Window
     private static void UnregisterProbeTask() =>
         RunSchtasks($"/Delete /TN \"{ProbeTaskName}\" /F", tolerateMissing: true);
 
+    // Rides the same probe opt-in rather than adding a second checkbox: whether a sweep actually
+    // happens is a per-client decision made on the dashboard, so a machine-local toggle would imply
+    // a choice this design doesn't have. No /ST, so agents across sites land on different minutes
+    // instead of all sweeping at once.
+    private static void RegisterDiscoveryTask(string exePath) =>
+        RunSchtasks(
+            $"/Create /TN \"{DiscoveryTaskName}\" /TR \"\\\"{exePath}\\\" --discover\" " +
+            "/SC HOURLY /MO 6 /RU SYSTEM /RL HIGHEST /F",
+            tolerateMissing: false);
+
+    private static void UnregisterDiscoveryTask() =>
+        RunSchtasks($"/Delete /TN \"{DiscoveryTaskName}\" /F", tolerateMissing: true);
+
     /// <summary>Shared schtasks plumbing. tolerateMissing swallows "cannot find" on delete — an
     /// already-absent task is the desired end state, matching uninstall-agent.ps1's
     /// -ErrorAction SilentlyContinue.</summary>
@@ -180,7 +203,7 @@ public partial class SetupWindow : Window
     private async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         var result = MessageBox.Show(
-            "This removes the daily scheduled scan, the network probe if enabled, and this " +
+            "This removes the daily scheduled scan, the network probe and discovery sweep if enabled, and this " +
             "machine's local configuration. The machine will stop reporting to the dashboard.\n\nContinue?",
             "Uninstall", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
@@ -198,6 +221,7 @@ public partial class SetupWindow : Window
             // ever lost or hand-edited, a leftover probe task would keep running every 5 minutes
             // against a machine that's no longer enrolled. Tolerates "cannot find".
             UnregisterProbeTask();
+            UnregisterDiscoveryTask();
 
             if (existing?.RemoteControlEnabled == true)
             {

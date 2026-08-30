@@ -214,6 +214,7 @@ public static class Program
         app.MapScanEndpoints();
         app.MapRemediationEndpoints();
         app.MapNetworkProbeEndpoints();
+        app.MapNetworkDiscoveryEndpoints();
 
         return app;
     }

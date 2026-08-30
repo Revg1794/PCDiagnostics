@@ -22,6 +22,9 @@ public static class Program
         if (args.Contains("--probe"))
             return NetworkProbe.RunAsync().GetAwaiter().GetResult() ? 0 : 1;
 
+        if (args.Contains("--discover"))
+            return NetworkDiscovery.RunAsync().GetAwaiter().GetResult() ? 0 : 1;
+
         if (args.Contains("--scan"))
         {
             var result = RunScanAsync().GetAwaiter().GetResult();

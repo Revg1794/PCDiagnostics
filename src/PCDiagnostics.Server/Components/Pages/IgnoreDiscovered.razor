@@ -1,0 +1,76 @@
+@page "/discovered/{Id:int}/ignore"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+
+<PageTitle>Ignore Discovered Device</PageTitle>
+
+<div class="page">
+    @if (item is null)
+    {
+        <p class="empty-state">Suggestion not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="@($"/clients/{item.ClientId}/discovered")">&larr; Discovered devices</a></div>
+
+        <div class="card">
+            @* One page serves both directions: without an un-ignore, a misclick would only be
+               recoverable by editing the database by hand. *@
+            @if (isIgnored)
+            {
+                <div class="card-header"><h2>Stop ignoring @item.IpAddress?</h2></div>
+                <p>
+                    This suggestion will reappear in the list the next time the probe sees
+                    <strong>@item.IpAddress</strong> on the network, so you can add it as a monitored device.
+                </p>
+            }
+            else
+            {
+                <div class="card-header"><h2>Ignore @item.IpAddress?</h2></div>
+                <p>
+                    <strong>@(item.Hostname ?? item.IpAddress)</strong> stops being suggested, permanently
+                    &mdash; later sweeps won't raise it again. Nothing is deleted and nothing stops being
+                    monitored; this only hides a suggestion. You can undo it from the ignored list.
+                </p>
+            }
+
+            <EditForm Model="Input" OnValidSubmit="Toggle" FormName="toggle-ignore">
+                <button type="submit">@(isIgnored ? "Stop ignoring" : "Ignore this suggestion")</button>
+                <a class="btn btn-secondary" href="@($"/clients/{item.ClientId}/discovered")">Cancel</a>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private readonly EmptyModel Input = new();
+
+    private DiscoveredDevice? item;
+    private bool isIgnored;
+
+    protected override async Task OnInitializedAsync()
+    {
+        item = await Db.DiscoveredDevices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);
+        isIgnored = item?.Status == DiscoveredDeviceStatus.Ignored;
+    }
+
+    private async Task Toggle()
+    {
+        var toUpdate = await Db.DiscoveredDevices.FindAsync(Id);
+        // An Added suggestion is left alone: it already has a monitored device behind it, and
+        // hiding it here would just orphan that relationship.
+        if (toUpdate is null || toUpdate.Status == DiscoveredDeviceStatus.Added) return;
+
+        toUpdate.Status = toUpdate.Status == DiscoveredDeviceStatus.Ignored
+            ? DiscoveredDeviceStatus.New
+            : DiscoveredDeviceStatus.Ignored;
+        await Db.SaveChangesAsync();
+
+        Nav.NavigateTo($"/clients/{toUpdate.ClientId}/discovered");
+    }
+
+    private sealed class EmptyModel { }
+}

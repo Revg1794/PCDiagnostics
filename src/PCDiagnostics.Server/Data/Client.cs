@@ -11,6 +11,13 @@ public sealed class Client
     public string? ContactEmail { get; set; }
     public string? Address { get; set; }
 
+    /// <summary>Default off, and deliberately a per-client decision made on the dashboard rather
+    /// than on the agent: sweeping a client's whole subnet is a bigger act than pinging devices
+    /// they listed, so it should be turned on knowingly and be revocable without touching the
+    /// probe machine.</summary>
+    public bool DiscoveryEnabled { get; set; }
+
     public List<Machine> Machines { get; set; } = [];
     public List<NetworkDevice> Devices { get; set; } = [];
+    public List<DiscoveredDevice> Discoveries { get; set; } = [];
 }

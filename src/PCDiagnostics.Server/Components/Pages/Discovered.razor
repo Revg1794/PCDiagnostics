@@ -1,0 +1,269 @@
+@page "/clients/{ClientId:int}/discovered"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Discovered Devices</PageTitle>
+
+<div class="page">
+    @if (client is null)
+    {
+        <p class="empty-state">Client not found.</p>
+    }
+    else
+    {
+        <div class="breadcrumb"><a href="/">&larr; Clients</a></div>
+
+        <div class="card-header">
+            <h2>Discovered devices &mdash; @client.Name</h2>
+            <a class="btn btn-secondary" href="@($"/clients/{ClientId}/edit")">Client settings</a>
+        </div>
+
+        @if (!client.DiscoveryEnabled)
+        {
+            <div class="key-callout">
+                <strong>Discovery is off for this client.</strong> Nothing new will appear until it's
+                turned on in <a href="@($"/clients/{ClientId}/edit")">client settings</a>.
+            </div>
+        }
+
+        @if (lastSweep is not null)
+        {
+            <p class="empty-state">
+                Last sweep: @lastSweep.SubnetCidr &mdash; @lastSweep.LastSeenAt.ToLocalTime().ToString("g").
+                If that isn't this client's network, the probe machine picked the wrong adapter.
+            </p>
+        }
+
+        @if (pending.Count == 0)
+        {
+            <div class="card">
+                <p class="empty-state">
+                    No suggestions waiting. The probe sweeps its own subnet every 6 hours and lists
+                    anything responding that isn't already monitored.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="card">
+                <div class="card-header"><h2>@pending.Count found, not yet monitored</h2></div>
+
+                <EditForm Model="Input" OnValidSubmit="AddSelected" FormName="add-discovered">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Add</th>
+                                <th>Address</th>
+                                <th>Seen by</th>
+                                <th>Label</th>
+                                <th>Type</th>
+                                <th>Port</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @* Indexed, not foreach: Blazor derives the posted field name from the bind
+                               expression, so binding a loop variable would name every row's field the
+                               same and bind nothing on POST. *@
+                            @for (var i = 0; i < Input.Rows.Count; i++)
+                            {
+                                var row = Input.Rows[i];
+                                var index = i;
+                                <tr>
+                                    <td>
+                                        <InputCheckbox @bind-Value="Input.Rows[index].Selected" />
+                                        <input type="hidden" name="@($"Input.Rows[{index}].Id")" value="@row.Id" />
+                                    </td>
+                                    <td>
+                                        @row.IpAddress
+                                        @if (row.MacAddress is not null)
+                                        {
+                                            <div class="empty-state" style="padding: 0">@row.MacAddress</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (row.RespondedToPing)
+                                        {
+                                            <span class="badge badge-ok">Ping</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-muted" title="Answered ARP but not ping — normal for a machine with the Windows firewall on">ARP only</span>
+                                        }
+                                    </td>
+                                    <td><InputText @bind-Value="Input.Rows[index].Label" /></td>
+                                    <td>
+                                        <InputSelect @bind-Value="Input.Rows[index].DeviceType">
+                                            @foreach (var type in Enum.GetValues<NetworkDeviceType>())
+                                            {
+                                                <option value="@type">@DeviceTypeDisplay.Name(type)</option>
+                                            }
+                                        </InputSelect>
+                                    </td>
+                                    <td>
+                                        <InputNumber @bind-Value="Input.Rows[index].TcpPort" />
+                                        <a class="btn btn-secondary" href="@($"/discovered/{row.Id}/ignore")">Ignore</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                    <button type="submit">Add selected</button>
+                </EditForm>
+            </div>
+        }
+
+        @if (ignored.Count > 0)
+        {
+            <div class="card">
+                <details>
+                    <summary>@ignored.Count ignored</summary>
+                    <table>
+                        <tbody>
+                            @foreach (var item in ignored)
+                            {
+                                <tr>
+                                    <td>@item.IpAddress</td>
+                                    <td class="empty-state">@item.Hostname</td>
+                                    <td style="text-align: right">
+                                        <a class="btn btn-secondary" href="@($"/discovered/{item.Id}/ignore")">Stop ignoring</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </details>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int ClientId { get; set; }
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private Client? client;
+    private List<DiscoveredDevice> pending = [];
+    private List<DiscoveredDevice> ignored = [];
+    private DiscoveredDevice? lastSweep;
+
+    protected override async Task OnInitializedAsync()
+    {
+        client = await Db.Clients.AsNoTracking().FirstOrDefaultAsync(c => c.Id == ClientId);
+        if (client is null) return;
+
+        // SQLite can't translate ORDER BY on DateTimeOffset server-side, so order in memory.
+        var all = await Db.DiscoveredDevices
+            .Where(d => d.ClientId == ClientId)
+            .AsNoTracking()
+            .ToListAsync();
+
+        pending = all.Where(d => d.Status == DiscoveredDeviceStatus.New)
+            .OrderBy(d => d.IpAddress.Length).ThenBy(d => d.IpAddress, StringComparer.Ordinal)
+            .ToList();
+        ignored = all.Where(d => d.Status == DiscoveredDeviceStatus.Ignored)
+            .OrderByDescending(d => d.LastSeenAt)
+            .ToList();
+        lastSweep = all.OrderByDescending(d => d.LastSeenAt).FirstOrDefault(d => d.SubnetCidr is not null);
+
+        // Only pre-fill on the initial GET — on a POST, Input already holds what was submitted and
+        // rebuilding it here would discard the user's selections and edits.
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            Input.Rows = pending.Select(d => new RowModel
+            {
+                Id = d.Id,
+                IpAddress = d.IpAddress,
+                MacAddress = d.MacAddress,
+                RespondedToPing = d.RespondedToPing,
+                // Host is set to the IP at save time, not the hostname: a name that stops resolving
+                // would count as the device being down.
+                Label = ShortName(d.Hostname) ?? $"Device at {d.IpAddress}",
+                DeviceType = NetworkDeviceType.Other,
+                TcpPort = null
+            }).ToList();
+        }
+    }
+
+    private async Task AddSelected()
+    {
+        var selected = Input.Rows.Where(r => r.Selected).ToList();
+        if (selected.Count == 0) return;
+
+        var resolvedBy = AuthState is null ? null : (await AuthState).User.Identity?.Name;
+        var now = DateTimeOffset.UtcNow;
+
+        foreach (var row in selected)
+        {
+            // Re-load scoped to this client rather than trusting the posted id.
+            var suggestion = await Db.DiscoveredDevices
+                .FirstOrDefaultAsync(d => d.Id == row.Id && d.ClientId == ClientId);
+            if (suggestion is null || suggestion.Status != DiscoveredDeviceStatus.New) continue;
+
+            // Races a manual add of the same address between page load and submit.
+            var alreadyMonitored = await Db.NetworkDevices
+                .AnyAsync(d => d.ClientId == ClientId && d.Host == suggestion.IpAddress);
+            if (alreadyMonitored) continue;
+
+            var device = new NetworkDevice
+            {
+                ClientId = ClientId,
+                Label = string.IsNullOrWhiteSpace(row.Label) ? suggestion.IpAddress : row.Label.Trim(),
+                Host = suggestion.IpAddress,
+                DeviceType = row.DeviceType,
+                TcpPort = row.TcpPort,
+                AlertsEnabled = true,
+                CreatedAt = now
+            };
+            Db.NetworkDevices.Add(device);
+            await Db.SaveChangesAsync(); // need the generated id for the link below
+
+            suggestion.Status = DiscoveredDeviceStatus.Added;
+            suggestion.NetworkDeviceId = device.Id;
+            suggestion.ResolvedAt = now;
+            suggestion.ResolvedByName = resolvedBy;
+        }
+
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("/");
+    }
+
+    private static string? ShortName(string? hostname)
+    {
+        if (string.IsNullOrWhiteSpace(hostname)) return null;
+        var dot = hostname.IndexOf('.');
+        return dot > 0 ? hostname[..dot] : hostname;
+    }
+
+    private sealed class InputModel
+    {
+        public List<RowModel> Rows { get; set; } = [];
+    }
+
+    private sealed class RowModel
+    {
+        public int Id { get; set; }
+        public bool Selected { get; set; }
+        public string IpAddress { get; set; } = "";
+        public string? MacAddress { get; set; }
+        public bool RespondedToPing { get; set; }
+
+        [StringLength(200)]
+        public string Label { get; set; } = "";
+
+        public NetworkDeviceType DeviceType { get; set; } = NetworkDeviceType.Other;
+
+        [Range(1, 65535)]
+        public int? TcpPort { get; set; }
+    }
+}

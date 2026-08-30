@@ -290,6 +290,9 @@ namespace PCDiagnostics.Server.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("DiscoveryEnabled")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -297,6 +300,63 @@ namespace PCDiagnostics.Server.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Clients");
+                });
+
+            modelBuilder.Entity("PCDiagnostics.Server.Data.DiscoveredDevice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ClientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("FoundInArp")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Hostname")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IpAddress")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MacAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("NetworkDeviceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResolvedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("RespondedToPing")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SubnetCidr")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkDeviceId");
+
+                    b.HasIndex("ClientId", "MacAddress");
+
+                    b.HasIndex("ClientId", "Status");
+
+                    b.ToTable("DiscoveredDevices");
                 });
 
             modelBuilder.Entity("PCDiagnostics.Server.Data.Machine", b =>
@@ -535,6 +595,24 @@ namespace PCDiagnostics.Server.Migrations
                     b.Navigation("NetworkDevice");
                 });
 
+            modelBuilder.Entity("PCDiagnostics.Server.Data.DiscoveredDevice", b =>
+                {
+                    b.HasOne("PCDiagnostics.Server.Data.Client", "Client")
+                        .WithMany("Discoveries")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PCDiagnostics.Server.Data.NetworkDevice", "NetworkDevice")
+                        .WithMany()
+                        .HasForeignKey("NetworkDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Client");
+
+                    b.Navigation("NetworkDevice");
+                });
+
             modelBuilder.Entity("PCDiagnostics.Server.Data.Machine", b =>
                 {
                     b.HasOne("PCDiagnostics.Server.Data.Client", "Client")
@@ -582,6 +660,8 @@ namespace PCDiagnostics.Server.Migrations
             modelBuilder.Entity("PCDiagnostics.Server.Data.Client", b =>
                 {
                     b.Navigation("Devices");
+
+                    b.Navigation("Discoveries");
 
                     b.Navigation("Machines");
                 });

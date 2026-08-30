@@ -37,6 +37,15 @@
                 <label for="address">Address <span class="empty-state">(optional)</span></label>
                 <InputText id="address" @bind-Value="Input.Address" />
 
+                <label style="font-weight: normal">
+                    <InputCheckbox @bind-Value="Input.DiscoveryEnabled" /> Discover devices on this client's network
+                </label>
+                <p class="empty-state" style="padding: 0">
+                    When on, this client's probe machine sweeps its own subnet every 6 hours and suggests
+                    devices it finds. Nothing is ever added or monitored automatically &mdash; you review
+                    each suggestion first.
+                </p>
+
                 <button type="submit">Save</button>
                 <a class="btn btn-secondary" href="/">Cancel</a>
             </EditForm>
@@ -69,6 +78,7 @@
             Input.ContactPhone = client.ContactPhone;
             Input.ContactEmail = client.ContactEmail;
             Input.Address = client.Address;
+            Input.DiscoveryEnabled = client.DiscoveryEnabled;
         }
     }
 
@@ -82,6 +92,7 @@
         toUpdate.ContactPhone = NullIfBlank(Input.ContactPhone);
         toUpdate.ContactEmail = NullIfBlank(Input.ContactEmail);
         toUpdate.Address = NullIfBlank(Input.Address);
+        toUpdate.DiscoveryEnabled = Input.DiscoveryEnabled;
 
         await Db.SaveChangesAsync();
         Nav.NavigateTo("/");
@@ -108,5 +119,9 @@
 
         [StringLength(300)]
         public string? Address { get; set; }
+
+        // Defaults false, matching the entity, so an existing client's first edit can't switch it on
+        // by accident.
+        public bool DiscoveryEnabled { get; set; }
     }
 }
